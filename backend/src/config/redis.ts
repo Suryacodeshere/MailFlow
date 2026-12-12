@@ -11,4 +11,8 @@ const connection = process.env.REDIS_URL
       maxRetriesPerRequest: null,
     });
 
+connection.on('error', (error:NodeJS.ErrnoException) => {
+  console.error(JSON.stringify({event:'redis_error',code:error.code || 'unknown'}));
+});
+
 export default connection;

@@ -1,120 +1,113 @@
 'use client';
-import { useState, useEffect, Suspense } from 'react';
-import axios from 'axios';
-import { useSession } from 'next-auth/react';
-import { format } from 'date-fns';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { Clock } from 'lucide-react';
-import { EmailJob } from '@/types';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, CircleAlert, Clock3, Send, RefreshCw } from 'lucide-react';
+import type {EmailJob} from '@/types';
+import Skeleton from '@/components/Skeleton';
 
-function HighlightText({ text, highlight }: { text: string; highlight: string }) {
-  if (!highlight.trim()) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${highlight})`, 'gi'));
-  return (
-    <>
-      {parts.map((part, i) => 
-        part.toLowerCase() === highlight.toLowerCase() ? (
-          <mark key={i} className="bg-yellow-200 text-black px-0.5 rounded">{part}</mark>
-        ) : (
-          <span key={i}>{part}</span>
-        )
-      )}
-    </>
-  );
+type Counts = Partial<Record<EmailJob['status'],number>>;
+type Overview = {
+  totals: Counts;
+  days: {day:string;counts:Counts}[];
+  upcoming: Pick<EmailJob,'id'|'subject'|'recipient'|'scheduledAt'>[];
+};
+const series = [
+  {key:'SENT',label:'Sent',color:'bg-pine'},
+  {key:'FAILED',label:'Failed',color:'bg-rose-400'},
+  {key:'SCHEDULED',label:'Scheduled',color:'bg-amber-400'},
+] as const;
+function dateLabel(day:string) {
+  return new Date(day+'T00:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'});
 }
 
-function ScheduledList() {
-  const { data: session, status } = useSession();
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const query = searchParams.get('query') || '';
-  const sort = searchParams.get('sort') || 'desc';
-  const [emails, setEmails] = useState<EmailJob[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (status === 'loading') return;
-    if (!session?.user?.email) {
-      setLoading(false);
-      return;
-    }
-    const url = new URL(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000'}/api/emails`);
-    url.searchParams.append('userId', session.user.email);
-    url.searchParams.append('status', 'SCHEDULED');
-    if (query) url.searchParams.append('query', query);
-    if (sort) url.searchParams.append('sort', sort);
-
-    axios.get(url.toString())
-      .then(res => {
-        setEmails(res.data);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setLoading(false);
-      });
-  }, [session, status, query, sort]);
-
-  const handleClearAll = async () => {
-    if (!confirm('Are you sure you want to delete all scheduled emails?')) return;
-    try {
-      await axios.delete(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000'}/api/emails?userId=${session?.user?.email}&status=SCHEDULED`);
-      setEmails([]);
-    } catch (err) {
-      console.error(err);
-      alert('Failed to clear emails');
-    }
-  };
-
-  return (
-    <div className="p-2">
-      {loading ? (
-        <div className="flex justify-center items-center h-64 text-gray-400">Loading...</div>
-      ) : emails.length === 0 ? (
-        <div className="flex justify-center items-center h-64 text-gray-400 text-lg">No scheduled emails yet.</div>
-      ) : (
-        <div className="space-y-1">
-          <div className="flex justify-between items-center px-4 py-2 border-b">
-            <span className="text-gray-500 text-sm">{emails.length} scheduled email{emails.length !== 1 ? 's' : ''}</span>
-            <button 
-              onClick={handleClearAll}
-              className="text-red-500 hover:text-red-700 text-sm font-medium transition-colors"
-            >
-              Clear All
-            </button>
-          </div>
-          {emails.map((email: EmailJob) => (
-            <div 
-              key={email.id} 
-              onClick={() => router.push(`/email/${email.id}`)}
-              className="flex items-center p-4 bg-white border-b hover:bg-gray-50 cursor-pointer transition-colors"
-            >
-              <div className="w-[300px] font-semibold text-gray-800 truncate">To: {email.recipient}</div>
-              <div className="w-[200px] flex items-center space-x-2 text-sm">
-                <span className="bg-orange-50 text-orange-600 px-3 py-1 rounded-full text-xs font-semibold flex items-center space-x-1">
-                  <Clock size={14} />
-                  <span>Scheduled</span>
-                </span>
-                <span className="text-gray-400">{format(new Date(email.scheduledAt), 'MMM d, h:mm a')}</span>
-              </div>
-              <div className="flex-1 text-sm text-gray-500 truncate pl-4">
-                <span className="font-semibold text-gray-800 mr-2">
-                  <HighlightText text={email.subject} highlight={query} /> - Scheduled
-                </span>
-                <HighlightText text={email.body.replace(/<[^>]+>/g, ' ')} highlight={query} />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+function Trend({days}:Pick<Overview,'days'>) {
+  const [active,setActive]=useState(days.length-1);
+  const [visible,setVisible]=useState<string[]>(series.map(item=>item.key));
+  const shown=series.filter(item=>visible.includes(item.key));
+  const peak=Math.max(1,...days.map(({counts})=>shown.reduce((n,item)=>n+(counts[item.key]||0),0)));
+  return <>
+    <div className="my-4 flex flex-wrap gap-2">
+      {series.map(({key,label,color})=><button key={key} aria-pressed={visible.includes(key)}
+        className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-xs aria-[pressed=false]:opacity-50"
+        onClick={()=>setVisible(keys=>keys.includes(key)?keys.length===1?keys:keys.filter(k=>k!==key):[...keys,key])}>
+        <span className={'size-2 rounded-full '+color}/>{label}
+      </button>)}
     </div>
-  );
+    <div className="relative flex h-48 items-end gap-0.5 border-b border-slate-200 pl-7 sm:gap-2">
+      {[0,0.5,1].map(n=><div key={n} style={{bottom:n*100+'%'}} className="pointer-events-none absolute inset-x-0 flex items-center gap-2 text-[10px] text-slate-500">
+        <span className="w-5">{new Intl.NumberFormat(undefined,{notation:'compact'}).format(peak*n)}</span>
+        <span className="flex-1 border-t border-dashed border-slate-200"/>
+      </div>)}
+      {days.map(({day,counts},index)=><button key={day} onFocus={()=>setActive(index)} onMouseEnter={()=>setActive(index)} onClick={()=>setActive(index)}
+        aria-label={dateLabel(day)+' '+shown.map(({key,label})=>label+' '+(counts[key]||0)).join(', ')}
+        className={'relative flex h-full min-w-0 flex-1 flex-col-reverse items-center rounded-t-md '+(active===index?'bg-mist':'')}>
+        {shown.map(({key,color})=><span key={key} className={'w-3/4 max-w-10 rounded-sm '+color} style={{height:(counts[key]||0)*100/peak+'%'}}/>)}
+      </button>)}
+    </div>
+    <div className="mt-2 flex justify-between pl-7 text-xs text-slate-500">{[0,Math.floor(days.length/2),days.length-1].map(i=><span key={i}>{dateLabel(days[i].day)}</span>)}</div>
+    <div aria-live="polite" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 rounded-xl bg-slate-50 p-3 text-sm">
+      <strong>{dateLabel(days[active].day)}</strong>
+      {shown.map(({key,label})=><span key={key}>{label} {days[active].counts[key]||0}</span>)}
+    </div>
+  </>;
 }
 
-export default function ScheduledEmails() {
-  return (
-    <Suspense fallback={<div className="p-2 text-gray-400">Loading...</div>}>
-      <ScheduledList />
-    </Suspense>
-  );
+export default function Dashboard() {
+  const [days,setDays]=useState(7);
+  const [version,setVersion]=useState(0);
+  const [result,setResult]=useState<{days:number;data?:Overview}>();
+  const refresh=()=>setVersion(v=>v+1);
+  useEffect(()=>{
+    window.addEventListener('mail-refresh',refresh);
+    const timer=setInterval(()=>{if(!document.hidden)refresh();},60000);
+    return ()=>{window.removeEventListener('mail-refresh',refresh);clearInterval(timer);};
+  },[]);
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    fetch('/api/mail/analytics?days='+days,{signal:ctrl.signal})
+      .then(async r=>{if(!r.ok)throw new Error();const data=await r.json();if(!ctrl.signal.aborted)setResult({days,data});})
+      .catch(()=>{if(!ctrl.signal.aborted)setResult({days});});
+    return ()=>ctrl.abort();
+  },[days,version]);
+  const data=result?.data;
+  return <section className="mx-auto max-w-6xl">
+    <div className="mb-7 flex items-center justify-between">
+      <h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
+      <button className="rounded-xl border border-slate-200 bg-white p-3" aria-label="Refresh overview" onClick={refresh}><RefreshCw size={17}/></button>
+    </div>
+    {!result ? <Skeleton/> : !data ? <p role="alert">Couldn’t load the dashboard. <button className="underline" onClick={refresh}>Retry</button></p> : <>
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        {series.map(({key,label},i)=>{
+          const Icon=[Send,CircleAlert,Clock3][i];
+          return <Link key={key} href={key==='SCHEDULED'?'/dashboard/scheduled':'/dashboard/sent'}
+            className={'rounded-2xl border border-slate-200 p-3 sm:p-5 '+(i===0?'bg-ink text-white':'bg-white hover:bg-mist')}>
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs sm:text-sm"><Icon size={16}/>{label}</div>
+            <span className="text-xl font-semibold tracking-tight sm:text-3xl">{(data.totals[key]||0).toLocaleString()}</span>
+          </Link>;
+        })}
+      </div>
+      {!!data.totals.UNKNOWN && <Link href="/dashboard/campaigns" className="mt-4 block rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Review {data.totals.UNKNOWN} unconfirmed messages →</Link>}
+      <div className="mt-5 grid gap-5 xl:grid-cols-[1.65fr_1fr]">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Delivery activity</h2>
+            <select aria-label="Chart range" className="rounded-lg border border-slate-200 bg-white p-2 text-sm" value={days} onChange={e=>setDays(Number(e.target.value))}>
+              {[7,14,30].map(n=><option key={n} value={n}>Last {n} days</option>)}
+            </select>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Current status by scheduled date · UTC</p>
+          {result.days===days?<Trend key={days} days={data.days}/>:<Skeleton/>}
+        </section>
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
+          <Link className="flex items-center justify-between text-lg font-semibold" href="/dashboard/scheduled">Up next <ArrowUpRight size={18}/></Link>
+          {!data.upcoming.length && <p className="mt-5 text-sm text-slate-500">No scheduled deliveries. Select Compose to plan your next email.</p>}
+          {data.upcoming.map(row=><Link key={row.id} href={'/email/'+row.id} className="mt-3 block border-t border-slate-100 pt-3 text-sm hover:text-pine">
+            <p className="truncate font-semibold">{row.subject}</p>
+            <p className="truncate text-xs text-slate-500">{row.recipient}</p>
+            <time className="text-xs text-pine">{new Date(row.scheduledAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</time>
+          </Link>)}
+        </section>
+      </div>
+    </>}
+  </section>;
 }

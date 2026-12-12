@@ -1,0 +1,94 @@
+name: MailFlow
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the tested master branch using production hooks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mailflow
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: mailflow
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U mailflow" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://mailflow:ci-only@127.0.0.1:5432/mailflow
+      TEST_DATABASE_URL: postgresql://mailflow:ci-only@127.0.0.1:5432/mailflow
+      REDIS_URL: redis://127.0.0.1:6379
+      NEXT_TELEMETRY_DISABLED: '1'
+      MAILFLOW_API_SECRET: ci-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Build backend and test delivery
+        working-directory: backend
+        run: |
+          npm ci
+          npm run db:generate
+          npm run db:push
+          npm test
+          node --test test/campaigns.integration.cjs
+          node dist/index.js &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://127.0.0.1:4000/ready
+      - name: Check frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/master'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: mailflow-production
+    timeout-minutes: 20
+    env:
+      BACKEND: ${{ vars.MAILFLOW_BACKEND_URL }}
+      FRONTEND: ${{ vars.MAILFLOW_FRONTEND_URL }}
+      RENDER_HOOK: ${{ secrets.MAILFLOW_RENDER_HOOK }}
+      VERCEL_HOOK: ${{ secrets.MAILFLOW_VERCEL_HOOK }}
+    steps:
+      - name: Release backend and check readiness
+        run: |
+          test -n "$BACKEND" && test -n "$FRONTEND" && test -n "$RENDER_HOOK" && test -n "$VERCEL_HOOK" || exit 1
+          curl -fsS -X POST "$RENDER_HOOK" -o /dev/null
+          for n in {1..60}; do
+            if curl --max-time 8 -fsS "$BACKEND/ready" | jq -e --arg revision "$GITHUB_SHA" '.ready == true and .revision == $revision'; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - name: Release frontend and verify revision
+        run: |
+          curl -fsS -X POST "$VERCEL_HOOK" -o /dev/null
+          for n in {1..50}; do
+            if curl --max-time 8 -fsS "$FRONTEND/api/version" | jq -e --arg revision "$GITHUB_SHA" '.revision == $revision'; then exit 0; fi
+            sleep 10
+          done
+          exit 1

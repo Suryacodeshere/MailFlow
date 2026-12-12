@@ -1,120 +1,42 @@
-import { Worker, Job, DelayedError } from 'bullmq';
+import { Worker, Job } from 'bullmq';
 import connection from '../config/redis';
 import prisma from '../config/prisma';
-import { sendEmail } from '../services/mailer';
+import { deliver } from './delivery';
 import { EMAIL_QUEUE_NAME } from './emailQueue';
-import { esClient } from '../config/elasticsearch';
 
-// delay helper
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const startWorker = () => {
   const concurrency = Number(process.env.WORKER_CONCURRENCY) || 5;
 
   const worker = new Worker(EMAIL_QUEUE_NAME, async (job: Job) => {
-    const { emailJobId, recipient, subject, body, userId, delayBetween, hourlyLimit } = job.data;
-    
-    const existingJob = await prisma.emailJob.findUnique({ where: { id: emailJobId } });
-    if (existingJob?.status === 'SENT') return;
+    await deliver(job.data.emailJobId, reserve);
+  }, { connection, concurrency });
 
-    // Update status to PROCESSING
-    await prisma.emailJob.update({
-      where: { id: emailJobId },
-      data: { status: 'PROCESSING' }
-    });
-
-    // 1. Rate Limiting Check (Per-Sender)
-    const currentHour = Math.floor(Date.now() / (1000 * 60 * 60));
-    const rateLimitKey = `rate_limit:${userId}:${currentHour}`;
-    
-    // Atomically increment the counter
-    const count = await connection.incr(rateLimitKey);
-    
-    if (count === 1) {
-      // Set expiry for 2 hours to be safe and clean up memory
-      await connection.expire(rateLimitKey, 2 * 60 * 60);
-    }
-
-    const maxPerHour = hourlyLimit > 0 ? hourlyLimit : (Number(process.env.MAX_EMAILS_PER_HOUR_PER_SENDER) || 200);
-
-    if (count > maxPerHour) {
-      // Limit exceeded.
-      // Send Slack Notification
-      await sendSlackNotification(userId);
-
-      // Calculate time until next hour
-      const nextHourTime = (currentHour + 1) * 60 * 60 * 1000;
-      const delayMs = nextHourTime - Date.now();
-      
-      console.log(`Rate limit reached for user ${userId}. Delaying job ${job.id} by ${delayMs}ms.`);
-      
-      // Move back to delayed
-      await job.moveToDelayed(Date.now() + delayMs, job.token!);
-      
-      // Update DB status back to SCHEDULED
-      await prisma.emailJob.update({
-        where: { id: emailJobId },
-        data: { status: 'SCHEDULED', scheduledAt: new Date(Date.now() + delayMs) }
-      });
-      
-      throw new DelayedError();
-    }
-
-    // 2. Minimum Delay (Provider Throttling mimic)
-    if (delayBetween > 0) {
-      await sleep(delayBetween * 1000);
-    }
-
-    // 3. Send Email
-    try {
-      await sendEmail(recipient, subject, body);
-      
-      // 4. Mark as SENT and sync to ES
-      await prisma.emailJob.update({
-        where: { id: emailJobId },
-        data: { status: 'SENT' }
-      });
-      
-      try {
-        await esClient.index({
-          index: 'emails',
-          id: emailJobId,
-          document: {
-            emailJobId,
-            userId,
-            recipient,
-            subject,
-            body,
-            status: 'SENT',
-            sentAt: new Date()
-          }
-        });
-      } catch (esError) {
-        console.error("Elasticsearch indexing failed, but email was sent:", esError);
-      }
-      
-    } catch (error) {
-      console.error(`Failed to send email ${emailJobId}:`, error);
-      await prisma.emailJob.update({
-        where: { id: emailJobId },
-        data: { status: 'FAILED' }
-      });
-      throw error;
-    }
-    
-  }, {
-    connection,
-    concurrency
-  });
-
+  worker.on('error', error => console.error('Delivery worker unavailable', error.message));
   worker.on('failed', (job, err) => {
-    if (err && err.name !== 'DelayedError') {
+    if (err) {
       console.error(`Job ${job?.id} failed:`, err.message);
     }
   });
 
   return worker;
 };
+
+async function reserve(userId: string, hourlyLimit: number) {
+  const hour = Math.floor(Date.now() / 3600000);
+  const ceiling = Number(process.env.MAX_EMAILS_PER_HOUR_PER_SENDER) || 200;
+  const limit = hourlyLimit > 0 ? Math.min(hourlyLimit, ceiling) : ceiling;
+  const allowed = await connection.eval(`
+    local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+    if used >= tonumber(ARGV[1]) then return 0 end
+    redis.call('INCR', KEYS[1])
+    redis.call('EXPIRE', KEYS[1], 7200)
+    return 1
+  `, 1, 'rate_limit:' + userId + ':' + hour, limit);
+  if (allowed) return null;
+  void sendSlackNotification(userId);
+  return new Date((hour + 1) * 3600000);
+}
 
 async function sendSlackNotification(userId: string) {
   try {
@@ -135,6 +57,6 @@ async function sendSlackNotification(userId: string) {
       });
     }
   } catch (error) {
-    console.error(`Failed to send slack notification for user ${userId}`, error);
+    console.error('Slack notification failed');
   }
 }

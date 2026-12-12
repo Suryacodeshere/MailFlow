@@ -17,6 +17,21 @@ model User {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   emailJobs    EmailJob[]
+  campaigns    Campaign[]
+}
+
+model Campaign {
+  id          String     @id @default(uuid())
+  userId      String
+  requestId   String
+  fingerprint String
+  name        String
+  createdAt   DateTime   @default(now())
+  user        User       @relation(fields: [userId], references: [id])
+  jobs        EmailJob[]
+
+  @@unique([userId, requestId])
+  @@index([userId, createdAt])
 }
 
 model EmailJob {
@@ -32,9 +47,17 @@ model EmailJob {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   bullmqJobId  String?
+  campaignId   String?
+  campaign     Campaign? @relation(fields: [campaignId], references: [id])
+  sentAt       DateTime?
+  attempts     Int       @default(0)
   starred      Boolean   @default(false)
   archived     Boolean   @default(false)
   user         User      @relation(fields: [userId], references: [id])
+
+  @@index([campaignId, status])
+  @@index([status, scheduledAt, id])
+  @@index([userId, status, scheduledAt, id])
 }
 
 enum JobStatus {
@@ -42,4 +65,7 @@ enum JobStatus {
   PROCESSING
   SENT
   FAILED
+  PAUSED
+  CANCELLED
+  UNKNOWN
 }

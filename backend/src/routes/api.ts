@@ -1,68 +1,31 @@
-import { Router, Request, Response } from 'express';
-import { scheduleEmails } from '../controllers/scheduleController';
-import { getEmails, getEmailById, deleteEmail, deleteAllEmails, updateEmail } from '../controllers/emailController';
+import {limit} from '../operations';
+import { campaigns, recipients, changeCampaign } from '../controllers/campaignController';
+import { json, Router, Request, Response } from 'express';
+import { scheduleEmails, previewEmail } from '../controllers/scheduleController';
+import { analytics, bulkEmails, getEmails, getEmailById, deleteEmail, deleteAllEmails, updateEmail } from '../controllers/emailController';
 import prisma from '../config/prisma';
+
+import axios from 'axios';
+import { randomUUID } from 'node:crypto';
+import connection from '../config/redis';
+import { requireServer } from './requireServer';
 
 const router = Router();
 
-router.post('/schedule', scheduleEmails);
-router.get('/emails', getEmails);
-router.delete('/emails', deleteAllEmails);
-router.get('/emails/:id', getEmailById);
-router.delete('/emails/:id', deleteEmail);
-router.patch('/emails/:id', updateEmail);
-
-// User upsert endpoint
-router.post('/users', async (req: Request, res: Response) => {
-  const { email, name, avatar, googleId } = req.body;
-  try {
-    let user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      user = await prisma.user.create({
-        data: { email, name, avatar, googleId }
-      });
-    } else {
-      user = await prisma.user.update({
-        where: { email },
-        data: { name, avatar, googleId }
-      });
-    }
-    res.json(user);
-  } catch (error) {
-    console.error('Error upserting user:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-router.get('/users/:email', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const user = await prisma.user.findUnique({ where: { email: String(req.params.email) } });
-    if (!user) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-    res.json(user);
-  } catch (error) {
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-import axios from 'axios';
-
-// Real Slack OAuth Flow
-router.get('/slack/auth', (req: Request, res: Response) => {
-  const { email } = req.query;
-  const clientId = process.env.SLACK_CLIENT_ID;
-  const redirectUri = `${process.env.BACKEND_URL || 'http://localhost:4000'}/api/slack/callback`;
-  const url = `https://slack.com/oauth/v2/authorize?client_id=${clientId}&scope=incoming-webhook&redirect_uri=${redirectUri}&state=${email}`;
-  res.redirect(url);
-});
-
 router.get('/slack/callback', async (req: Request, res: Response): Promise<void> => {
-  const { code, state: email } = req.query;
+  const { code, state } = req.query;
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
   
+  if (typeof state !== 'string' || typeof code !== 'string') {
+    res.redirect(frontendUrl + '/dashboard?slack=error');
+    return;
+  }
   try {
+    const email = await connection.getdel('slack:state:' + state);
+    if (!email) {
+      res.redirect(frontendUrl + '/dashboard?slack=error');
+      return;
+    }
     const response = await axios.post('https://slack.com/api/oauth.v2.access', null, {
       params: {
         client_id: process.env.SLACK_CLIENT_ID,
@@ -75,36 +38,76 @@ router.get('/slack/callback', async (req: Request, res: Response): Promise<void>
     if (response.data.ok && response.data.incoming_webhook) {
       const webhookUrl = response.data.incoming_webhook.url;
       await prisma.user.update({
-        where: { email: email as string },
+        where: { email: email },
         data: { slackWebhook: webhookUrl }
       });
       res.redirect(`${frontendUrl}/dashboard?slack=success`);
     } else {
-      console.error('Slack OAuth Error:', response.data);
+      console.error('Slack OAuth Error:', response.data.error);
       res.redirect(`${frontendUrl}/dashboard?slack=error`);
     }
   } catch (err) {
-    console.error('Slack OAuth Request Failed:', err);
+    console.error('Slack OAuth request failed');
     res.redirect(`${frontendUrl}/dashboard?slack=error`);
   }
 });
 
-router.post('/slack/disconnect', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { email } = req.body;
-    if (!email) {
-      res.status(400).json({ error: 'Email required' });
-      return;
-    }
-    await prisma.user.update({
-      where: { email },
-      data: { slackWebhook: null }
-    });
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Failed to disconnect Slack:', err);
-    res.status(500).json({ error: 'Failed to disconnect Slack' });
+router.use(requireServer);
+router.use(json({limit:'4mb'}));
+router.use(limit);
+router.use((req,res,next)=>{
+  if (['POST','PATCH'].includes(req.method) && (!req.body || Array.isArray(req.body))) {
+    return void res.status(400).json({error:'Expected JSON object.'});
   }
+  next();
+});
+router.use(async (req, res, next) => {
+  const { email, googleId, name, avatar } = res.locals.account;
+  const select = { id: true, googleId: true, slackWebhook: true };
+  const user = await prisma.user.findUnique({where:{email},select}) ?? await prisma.user.upsert({
+    where:{email}, create:{email,googleId,name,avatar}, update:{name}, select,
+  });
+  if (user.googleId !== googleId) {
+    res.sendStatus(403);
+    return;
+  }
+  res.locals.userId = user.id;
+  res.locals.slackConnected = Boolean(user.slackWebhook);
+  next();
+});
+
+router.get('/profile', (_req, res) => {
+  res.json({ slackConnected: res.locals.slackConnected });
+});
+
+router.get('/campaigns', campaigns);
+router.get('/campaigns/:id', recipients);
+router.patch('/campaigns/:id', changeCampaign);
+router.post('/preview', previewEmail);
+router.post('/schedule', scheduleEmails);
+router.get('/analytics', analytics);
+router.post('/bulk', bulkEmails);
+router.get('/emails', getEmails);
+router.delete('/emails', deleteAllEmails);
+router.get('/emails/:id', getEmailById);
+router.delete('/emails/:id', deleteEmail);
+router.patch('/emails/:id', updateEmail);
+
+router.get('/slack/auth', async (_req, res) => {
+  const state = randomUUID();
+  await connection.set('slack:state:' + state, res.locals.account.email, 'EX', 600);
+  const params = new URLSearchParams({
+    client_id: process.env.SLACK_CLIENT_ID || '',
+    redirect_uri: (process.env.BACKEND_URL || 'http://localhost:4000') + '/api/slack/callback',
+    scope: 'incoming-webhook',
+    state,
+  });
+  res.redirect('https://slack.com/oauth/v2/authorize?' + params);
+});
+
+router.post('/slack/disconnect', async (_req, res) => {
+  await prisma.user.update({ where: { id: res.locals.userId }, data: { slackWebhook: null } });
+  res.json({ success: true });
 });
 
 export default router;
