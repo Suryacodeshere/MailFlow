@@ -1,3 +1,4 @@
+import {guestPrefix, guestLifetime, receiptKey, guestAddress} from '../services/guest';
 import prisma from '../config/prisma';
 import { sendEmail } from '../services/mailer';
 import { esClient } from '../config/elasticsearch';
@@ -9,6 +10,14 @@ export async function deliver(id: string, reserve: Reserve) {
   if (!job || job.status !== 'SCHEDULED' || job.scheduledAt.getTime() > Date.now()) return;
 
   const { userId, subject, body, recipient, scheduledAt, hourlyLimit } = job;
+  const guest=userId.startsWith(guestPrefix);
+  let expiresAt=0;
+  if(guest){
+    const user=await prisma.user.findUnique({where:{id:userId},select:{createdAt:true}});
+    if(!user || recipient!==guestAddress)return;
+    expiresAt=+user.createdAt+guestLifetime;
+    if(Date.now()>=expiresAt)return;
+  }
   const eligible = { id, status: 'SCHEDULED' as const, scheduledAt };
   const nextHour = await reserve(userId, hourlyLimit);
   if (nextHour) {
@@ -24,7 +33,15 @@ export async function deliver(id: string, reserve: Reserve) {
   const attempt = job.attempts + 1;
   const active = { id, attempts: attempt, status: 'PROCESSING' as const };
   try {
-    await sendEmail(recipient, subject, body, id);
+    const html=guest?'<p>'+body.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>')+'</p>':body;
+    const receipt=await sendEmail(recipient,subject,html,id,guest);
+    if(guest && receipt && 'preview' in receipt && typeof receipt.preview==='string'
+        && receipt.preview.startsWith('https://ethereal.email/message/')){
+      try {
+        const {default:redis}=await import('../config/redis');
+        if(redis.status==='ready' && expiresAt>Date.now()) await redis.set(receiptKey(id),receipt.preview,'PXAT',expiresAt);
+      } catch { console.warn('Guest preview link unavailable'); }
+    }
   } catch (error) {
     const code = Number((error as {responseCode?: number})?.responseCode);
     // SMTP 4xx explicitly rejected this attempt. A timeout after DATA can mean
@@ -46,7 +63,7 @@ export async function deliver(id: string, reserve: Reserve) {
     where: { ...active, status: { in: ['PROCESSING', 'UNKNOWN'] } },
     data: { status: 'SENT', sentAt },
   });
-  if (!saved.count) return;
+  if (!saved.count || guest) return;
   try {
     await esClient.index({
       index: 'emails', id,

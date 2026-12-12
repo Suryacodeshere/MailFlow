@@ -1,3 +1,4 @@
+import {guest} from '../controllers/guestController';
 import {limit} from '../operations';
 import { campaigns, recipients, changeCampaign } from '../controllers/campaignController';
 import { json, Router, Request, Response } from 'express';
@@ -55,6 +56,11 @@ router.get('/slack/callback', async (req: Request, res: Response): Promise<void>
 router.use(requireServer);
 router.use(json({limit:'4mb'}));
 router.use(limit);
+router.route('/guest').get(guest).post(guest);
+router.use((_req,res,next)=>{
+  if(res.locals.account.guestId || String(res.locals.account.googleId).startsWith('guest:'))return void res.sendStatus(403);
+  next();
+});
 router.use((req,res,next)=>{
   if (['POST','PATCH'].includes(req.method) && (!req.body || Array.isArray(req.body))) {
     return void res.status(400).json({error:'Expected JSON object.'});

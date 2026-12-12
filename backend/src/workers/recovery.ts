@@ -1,3 +1,4 @@
+import {cleanGuests} from '../services/guest';
 import prisma from '../config/prisma';
 import { emailQueue } from './emailQueue';
 
@@ -40,4 +41,7 @@ export function startRecovery() {
     finally { setTimeout(tick, 15000).unref(); }
   }
   void tick();
+  const cleanup=()=>cleanGuests().catch(()=>console.error('Guest cleanup will retry'));
+  void cleanup();
+  setInterval(cleanup,60000).unref();
 }

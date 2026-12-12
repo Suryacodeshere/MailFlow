@@ -2,6 +2,8 @@ import Sidebar from '@/components/Sidebar';
 import { getServerSession } from 'next-auth/next';
 import { redirect } from 'next/navigation';
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   if (!(await getServerSession())) redirect('/');
   return <div className="min-h-dvh bg-[#f6f8f6] md:flex">

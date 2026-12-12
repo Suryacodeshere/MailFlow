@@ -9,6 +9,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
     "axios": "^1.20.0",
     "date-fns": "^4.4.0",
     "dompurify": "^3.5.1",

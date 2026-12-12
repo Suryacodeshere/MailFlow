@@ -51,7 +51,7 @@ jobs:
           npm run db:generate
           npm run db:push
           npm test
-          node --test test/campaigns.integration.cjs
+          node --test test/campaigns.integration.cjs test/guest.integration.cjs
           node dist/index.js &
           pid=$!
           trap 'kill "$pid"' EXIT

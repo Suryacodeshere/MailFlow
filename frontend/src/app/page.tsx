@@ -1,39 +1,67 @@
+import type { Metadata } from 'next';
 import { getServerSession } from 'next-auth/next';
 import { redirect } from 'next/navigation';
-import Brand from '@/components/Brand';
+import Link from 'next/link';
+import { ArrowRight, FileSpreadsheet, CalendarClock, ChartNoAxesCombined } from 'lucide-react';
+import { description, site } from './site';
+import { PublicHeader, PublicFooter } from '@/components/public/Shell';
 import LoginButton from '@/components/LoginButton';
+import Report from '@/components/public/Report';
+import Architecture from '@/components/public/Architecture';
+
+export const metadata: Metadata = {
+  title: 'MailFlow | Email scheduling and campaign tracking',
+  alternates: { canonical: '/' },
+  openGraph: { title: 'MailFlow — Write now. Send on time.', description, url: '/', type: 'website', siteName: 'MailFlow' },
+  twitter: { card: 'summary_large_image' },
+};
+
+const steps = [
+  {Icon: FileSpreadsheet, title:'Write once', text:'Start with a single address or import a CSV. Preview each recipient’s name and details before you schedule.'},
+  {Icon: CalendarClock, title:'Set the pace', text:'Choose a start time, space messages apart, and set an hourly limit. Pause or reschedule pending deliveries.'},
+  {Icon: ChartNoAxesCombined, title:'Track each message', text:'Follow a campaign from the queue to SMTP acceptance. See failures and uncertain results separately.'},
+];
 
 export default async function Home() {
   if (await getServerSession()) redirect('/dashboard');
-  return (
-    <main className="grid min-h-dvh bg-[#fafbf7] p-3 sm:p-5 lg:grid-cols-2">
-      <section className="relative isolate flex min-h-72 flex-col overflow-hidden rounded-3xl bg-[#dcefe4] p-7 sm:p-12 lg:p-[5vw]">
-        <Brand/>
-        <h1 className="mt-8 text-4xl font-semibold leading-[1.04] tracking-[-.055em] sm:text-5xl lg:mt-[11vh] lg:text-[5.1vw]">
-          Write now.<br/>Send <em className="font-serif font-normal text-pine">on time.</em>
-        </h1>
-        <svg aria-hidden="true" viewBox="0 0 660 410" className="absolute inset-x-0 bottom-0 -z-10 h-auto max-h-[54%] w-full" preserveAspectRatio="none">
-          <circle cx="510" cy="240" r="114" fill="#ffce83"/>
-          <path fill="#a2cfb7" d="M0 176Q95 165 268 275T660 209V410H0"/>
-          <path fill="#599c81" d="M0 345Q198 364 387 259T660 208V410H0"/>
-          <path fill="#196b58" d="M0 222Q112 207 292 322T660 318V410H0"/>
-          <path fill="#103f38" d="M0 397Q168 444 397 332T660 278V410H0"/>
-          <path d="M-20 127C114 328 344 123 232 117S192 292 424 90" stroke="#166250" strokeWidth="2.5" strokeDasharray="7 9" strokeLinecap="round" fill="none"/>
-          <g transform="translate(404 74) rotate(-12)">
-            <path fill="#fff" d="M0 0L167 -27 88 84 61 28Z"/>
-            <path fill="#418d75" d="M61 28L167 -27 45 79Z"/>
-            <path fill="#11483f" d="M45 79L77 60 61 28Z"/>
+  return <div className="public-site">
+    <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({
+      '@context':'https://schema.org','@type':'WebApplication',name:'MailFlow',url:site.origin,
+      applicationCategory:'BusinessApplication',operatingSystem:'Web browser',description,
+    }).replace(/</g,'\\u003c')}}/>
+    <PublicHeader/>
+    <main>
+      <div className="hero">
+        <svg className="flight" viewBox="0 0 490 255" aria-hidden="true">
+          <path d="M-8 183C61 165 159 253 203 185C244 118 149 114 166 169S281 198 322 107" fill="none" stroke="#448a76" strokeWidth="2" strokeDasharray="6 9" strokeLinecap="round"/>
+          <g transform="translate(269 69) rotate(-9)" strokeLinejoin="round">
+            <path fill="#086854" d="M0 0L181 -27 91 93 64 38Z"/>
+            <path fill="#43b797" d="M0 0L181 -27 64 38Z"/>
+            <path fill="#054b43" d="M64 38L181 -27 54 86Z"/>
+            <path fill="#0f7867" d="M54 86L102 67 81 48Z"/>
+            <path fill="#14957b" d="M81 48L181 -27 122 103Z"/>
+            <path d="M64 38L181 -27 81 48 54 86Z" fill="#f2fff6"/>
+            <path fill="#92d8bf" d="M54 86L81 48 87 56Z"/>
           </g>
         </svg>
-      </section>
-      <section className="flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-sm">
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Sign in to MailFlow</h2>
-          <p className="mt-4 mb-8 leading-7 text-slate-600">Schedule individual emails or import a CSV to send a batch at your own pace.</p>
+        <h1>Write now.<br/>Send <em>on time.</em></h1>
+        <p>Schedule emails, personalize campaigns, and track<br className="wide-break"/> every delivery from one simple workspace.</p>
+        <div className="hero-actions">
+          <Link href="/demo" className="solid-action">Try live demo <ArrowRight size={19}/></Link>
           <LoginButton/>
-          <p className="mt-5 text-center text-sm text-slate-500">New here? Your first sign-in creates your account.</p>
         </div>
+      </div>
+      <section className="demo-frame" aria-label="Example campaign analytics"><Report/></section>
+      <section className="story" id="how-it-works">
+        <span className="kicker">How it works</span>
+        <h2>From draft to <em>delivery.</em></h2>
+        <div className="steps">{steps.map(({Icon,title,text})=><article key={title}>
+          <Icon size={28} strokeWidth={1.65}/><h3>{title}</h3><p>{text}</p>
+        </article>)}</div>
+        <p className="sandbox-note">This hosted workspace uses Ethereal. Use sample data only. Messages stay in the test inbox.</p>
       </section>
+      <Architecture/>
     </main>
-  );
+    <PublicFooter/>
+  </div>;
 }

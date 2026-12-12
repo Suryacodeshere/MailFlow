@@ -37,8 +37,8 @@ export async function POST(request: Request) {
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 25000,
   });
   try {
-    await transport.sendMail({ from: user, to, subject, html, messageId: '<' + id + '@mailflow.ai>' });
-    return Response.json({ captured: true });
+    const info = await transport.sendMail({ from: user, to, subject, html, messageId: '<' + id + '@mailflow.ai>' });
+    return Response.json({ captured: true, preview: smtp.getTestMessageUrl(info) || null });
   } catch (error) {
     const code = Number((error as { responseCode?: number })?.responseCode);
     return Response.json({ smtpCode: code >= 400 && code < 600 ? code : null }, { status: 502 });

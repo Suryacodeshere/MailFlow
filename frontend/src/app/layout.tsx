@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { description, site } from './site';
 import Providers from '@/components/Providers';
 
 export const metadata: Metadata = {
   title: 'MailFlow · Email scheduler',
-  description: 'Schedule email, space out deliveries and track your sent messages.',
+  metadataBase: site,
+  description,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

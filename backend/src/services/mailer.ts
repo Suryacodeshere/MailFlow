@@ -19,7 +19,8 @@ export const transporter = nodemailer.createTransport({
   }
 });
 
-export const sendEmail = async (to: string, subject: string, html: string, id: string) => {
+export const sendEmail = async (to: string, subject: string, html: string, id: string, sandboxOnly = false) => {
+  if (sandboxOnly && process.env.ETHEREAL_DEMO !== 'true') throw new Error('Guest transport disabled');
   if (process.env.ETHEREAL_DEMO === 'true') {
     const secret = process.env.MAILFLOW_API_SECRET;
     const url = new URL('/api/ethereal', process.env.FRONTEND_URL);
@@ -33,7 +34,7 @@ export const sendEmail = async (to: string, subject: string, html: string, id: s
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(55000), body,
       headers: { 'content-type': 'application/json', 'x-mailflow-time': time, 'x-mailflow-signature': signature },
     });
-    const receipt = await result.json() as { captured?: boolean, smtpCode?: number };
+    const receipt = await result.json() as { captured?: boolean, preview?: string, smtpCode?: number };
     if (!result.ok || receipt.captured !== true) {
       throw Object.assign(new Error('Test transport failed'), { responseCode: receipt.smtpCode });
     }
