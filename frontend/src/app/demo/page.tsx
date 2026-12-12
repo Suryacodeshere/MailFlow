@@ -6,8 +6,11 @@ const description = 'Schedule a test email in 30 or 60 seconds. Watch a live del
 export const metadata: Metadata = {
   title:'Live email scheduler demo | MailFlow',description,
   alternates:{canonical:'/demo'},
-  openGraph:{title:'Try the MailFlow demo',description,url:'/demo',type:'website'},
-  twitter:{card:'summary_large_image'},
+  openGraph:{
+    title:'Try the MailFlow demo',description,url:'/demo',type:'website',
+    images:[{url:'/opengraph-image',width:1200,height:630,alt:'MailFlow — Write now. Send on time.'}],
+  },
+  twitter:{card:'summary_large_image',images:['/opengraph-image']},
 };
 
 export default function DemoPage(){
