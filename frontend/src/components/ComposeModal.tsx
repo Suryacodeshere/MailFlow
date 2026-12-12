@@ -292,6 +292,11 @@ function Editor({ onClose, onSent, account, store, draft, templates, unavailable
           </div>
         </div>
 
+        {process.env.NEXT_PUBLIC_ETHEREAL_DEMO === 'true' && (
+          <p className="bg-mist px-3 py-2 text-sm text-ink sm:px-8">
+            Test mode · Use sample data only. Ethereal captures this message without delivering it.
+          </p>
+        )}
         {/* Content */}
         <div inert={isScheduling || closing} className="flex-1 px-3 sm:px-8 py-4 overflow-y-auto">
           <div className="space-y-3 sm:space-y-4 max-w-[740px] mx-auto">

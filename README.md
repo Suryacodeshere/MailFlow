@@ -98,6 +98,8 @@ GOOGLE_CLIENT_SECRET="<your_google_client_secret>"
 
 The backend exposes /health for process liveness and /ready for PostgreSQL and Redis connectivity. Readiness checks are cached for five seconds. Structured logs include request IDs and dependency changes. Monitor SMTP separately. The default Ethereal configuration captures tests only. Set SMTP_FROM for a verified sender when using another provider.
 
+For a sandbox on hosts that block outbound SMTP, set `ETHEREAL_DEMO=true` and the HTTPS `FRONTEND_URL` on the worker. Set `NEXT_PUBLIC_ETHEREAL_DEMO=true`, `ETHEREAL_USER` and `ETHEREAL_PASS` on the frontend before building. Both servers need the same random `MAILFLOW_API_SECRET`. The worker signs a short-lived request to the frontend, which submits the message only to Ethereal. Use synthetic data. Sent means the sandbox accepted the message. Leave both demo flags unset for direct SMTP. Free Render web services sleep after 15 idle minutes, so scheduled work can run late until the next wake-up.
+
 The API enforces per-account limits each UTC minute of 120 reads, 40 normal writes, 10 schedule submissions and 1,000 submitted addresses. It returns 429 with Retry-After on exhaustion. Counters use Redis, with a process-local fallback if disconnected.
 
 GitHub Actions tests pushes and pull requests against isolated PostgreSQL and Redis services. Manual releases on master require production secrets MAILFLOW_RENDER_HOOK and MAILFLOW_VERCEL_HOOK and variables MAILFLOW_BACKEND_URL and MAILFLOW_FRONTEND_URL. Each deployment must report the tested commit before proceeding. If using these hooks as the release gate, turn off independent host auto-deploys to avoid duplicate releases.
