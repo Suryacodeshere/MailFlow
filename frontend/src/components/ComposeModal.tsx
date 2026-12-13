@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, KeyboardEvent, useRef, useEffect, useMemo } from 'react';
-import { X, Clock, Paperclip, ArrowLeft, Upload } from 'lucide-react';
+import { X, Clock, ImagePlus, Trash2, Upload } from 'lucide-react';
+import {format} from 'date-fns';
 import Papa from 'papaparse';
 import { useSession } from 'next-auth/react';
 import axios from 'axios';
@@ -124,6 +125,7 @@ function Editor({ onClose, onSent, account, store, draft, templates, unavailable
     const element = dialog.current;
     if (editor.current) editor.current.innerHTML = cleanMessage(draft?.body || '');
     element?.showModal();
+    element?.querySelector<HTMLInputElement>('#recipients')?.focus();
     return () => element?.close();
   }, [draft]);
 
@@ -255,248 +257,142 @@ function Editor({ onClose, onSent, account, store, draft, templates, unavailable
     }
   };
 
-  return (
-    <dialog ref={dialog} aria-label="Compose email" onCancel={e => { e.preventDefault(); void close(); }} className="m-auto w-[min(95vw,860px)] max-w-none rounded-2xl backdrop:bg-ink/50">
-      <div className="bg-white w-full max-w-[950px] h-[90dvh] max-h-[750px] rounded-2xl shadow-2xl flex flex-col relative overflow-hidden">
-        {error && <div role="alert" className="bg-red-50 text-red-600 p-3 text-sm font-medium border-b border-red-100 flex justify-between items-center"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError(null)}><X size={16}/></button></div>}
-
-        {/* Header */}
-        <div className="flex justify-between flex-wrap gap-2 items-center px-3 sm:px-8 py-5 border-b border-gray-100">
-          <div className="flex items-center space-x-4">
-            <button aria-label="Close composer" disabled={isScheduling || closing} onClick={() => close()} className="text-gray-500 hover:bg-gray-100 p-2 rounded-full transition-colors">
-              <ArrowLeft size={20} strokeWidth={1.5} />
-            </button>
-            <h2 className="text-xl text-gray-800">New email</h2>
-          </div>
-          <div className="flex items-center">
-            <button
-              aria-label="Add inline image" onClick={() => imageInputRef.current?.click()}
-              className="text-pine hover:text-ink transition-colors mr-4 relative"
-            >
-              <Paperclip size={18} strokeWidth={1.5} />
-              {imagePreview && (
-                <span className="absolute -bottom-1 -right-1 bg-gray-100 text-pine text-[10px] w-3.5 h-3.5 flex items-center justify-center rounded-full font-medium border border-white">1</span>
-              )}
-            </button>
-            <input type="file" accept="image/*" className="hidden" ref={imageInputRef} onChange={handleImageUpload} />
-            <button className="text-pine hover:text-ink transition-colors mr-6" aria-label="Choose delivery time" onClick={() => setShowDatePicker(!showDatePicker)}>
-              <Clock size={18} strokeWidth={1.5} />
-            </button>
-            <button
-              onClick={handleSend}
-              disabled={isScheduling || closing || showDatePicker}
-              className="bg-pine text-white border border-pine px-5 py-1.5 text-sm rounded-full font-medium hover:bg-ink hover:text-white transition-colors"
-            >
-              <span>{isScheduling ? 'Sending...' : (scheduledAt ? 'Send Later' : 'Send')}</span>
-            </button>
-          </div>
-        </div>
-
-        {process.env.NEXT_PUBLIC_ETHEREAL_DEMO === 'true' && (
-          <p className="bg-mist px-3 py-2 text-sm text-ink sm:px-8">
-            Test mode · Use sample data only. Ethereal captures this message without delivering it.
-          </p>
-        )}
-        {/* Content */}
-        <div inert={isScheduling || closing} className="flex-1 px-3 sm:px-8 py-4 overflow-y-auto">
-          <div className="space-y-3 sm:space-y-4 max-w-[740px] mx-auto">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-              <span className="min-w-0 truncate">{account}</span>
-              <span className="ml-auto" role="status">{unavailable ? 'Autosave unavailable' : saved?.draft === current ? saved.label : hasDraft ? 'Saving draft…' : 'Autosave on this device'}</span>
-              {hasDraft && <button className="p-1 text-red-700" onClick={()=>close(true)}>Discard draft</button>}
-            </div>
-            {!unavailable && <TemplateMenu store={store} initial={templates} subject={subject} body={body}
-              apply={item=>{
-                const html = cleanMessage(item.body);
-                setSubject(item.subject);
-                setBody(html);
-                if (editor.current) editor.current.innerHTML = html;
-              }}/>}
-            <div className="flex flex-wrap items-start gap-2 relative border-b border-gray-100 pb-3">
-              <span className="text-gray-800 sm:w-12 text-[15px] mt-1.5">To</span>
-              <div className="min-w-0 flex-1 flex flex-wrap gap-2 items-center min-h-[36px] max-h-36 overflow-y-auto break-all">
-                {(expanded ? to : to.slice(0,3)).map((email, idx) => (
-                  <span key={email} className="max-w-full text-pine px-3 py-1 rounded-full text-sm flex items-center bg-mist">
-                    {email}
-                    <button aria-label={`Remove ${email}`} onClick={() => removeTag(idx)} className="ml-1 hover:text-green-800"><X size={12} /></button>
-                  </span>
-                ))}
-                {to.length > 3 && <button className="text-xs text-pine underline" onClick={()=>setExpanded(!expanded)}>{expanded ? 'Show fewer' : '+' + (to.length - 3) + ' more'}</button>}
-                <input aria-label="Recipients" placeholder="Email address"
-                  type="text"
-                  className="outline-none py-1 text-sm min-w-0 flex-[1_1_125px] bg-transparent"
-                  value={inputValue}
-                  onChange={e => setInputValue(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                />
-              </div>
-
-              <button onClick={() => fileInputRef.current?.click()} className="mt-2 text-pine flex items-center space-x-1.5 text-[15px] hover:text-[#0d8f40] transition-colors">
-                <Upload size={16} />
-                <span>Import CSV</span>
-              </button>
-              <input type="file" accept=".csv" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
-              {csvCount !== null && <div className="text-xs text-green-600 font-medium w-full mt-1">{csvCount} new recipients imported</div>}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-              <span>Insert into {target}</span>
-              {fields.map(field=><button key={field} onMouseDown={e=>e.preventDefault()} onClick={()=>insertField(field)}
-                className="max-w-full break-all rounded-md bg-mist px-2 py-1.5 font-mono text-pine hover:bg-emerald-100">{'{{' + field + '}}'}</button>)}
-              <button className="ml-auto rounded-lg border border-pine px-3 py-2 font-medium text-pine" disabled={!addresses.length}
-                onClick={()=>setPreview(true)}>Preview</button>
-            </div>
-            <div className="flex items-center space-x-6 border-b border-gray-100 pb-4">
-              <span className="text-gray-800 w-12 text-[15px]">Subject</span>
-              <input
-                type="text"
-                ref={subjectInput} onFocus={() => setTarget('subject')}
-                aria-label="Subject" maxLength={500} placeholder="Subject"
-                className="outline-none py-1 text-[15px] min-w-0 flex-1 bg-transparent placeholder:text-gray-400"
-                value={subject}
-                onChange={e => setSubject(e.target.value)}
-              />
-            </div>
-
-            <label className="flex flex-wrap items-center gap-3 border-b border-gray-100 pb-3 text-sm">
-              Campaign
-              <input className="min-w-0 flex-1 py-1" placeholder="Use subject as campaign name" maxLength={100}
-                value={campaignName} onChange={e => setCampaignName(e.target.value)}/>
-            </label>
-            <details className="text-sm">
-              <summary className="cursor-pointer font-medium text-pine">Delivery settings
-                <span className="ml-2 text-xs font-normal text-slate-600">{Number(delayBetween) || 0}s spacing · {Number(hourlyLimit) ? hourlyLimit + '/hour' : 'Default limit'}</span>
-              </summary>
-              <div className="flex flex-wrap items-center gap-3 py-2 text-sm">
-              <div className="flex items-center space-x-4">
-                <span className="text-[15px] text-gray-800">Spacing (seconds)</span>
-                <input
-                  type="number"
-                  min="0"
-                  className="w-16 border border-gray-200 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-pine"
-                  aria-label="Spacing in seconds" placeholder="0"
-                  value={delayBetween}
-                  onChange={e => {
-                    const val = Number(e.target.value);
-                    if (val >= 0) setDelayBetween(e.target.value);
-                  }}
-                />
-              </div>
-              <div className="flex items-center space-x-4">
-                <span className="text-[15px] text-gray-800">Hourly Limit</span>
-                <input
-                  type="number"
-                  min="0"
-                  className="w-16 border border-gray-200 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-pine"
-                  aria-label="Hourly limit" placeholder="0"
-                  value={hourlyLimit}
-                  onChange={e => {
-                    const val = Number(e.target.value);
-                    if (val >= 0) setHourlyLimit(e.target.value);
-                  }}
-                />
-              </div>
-            </div>
-
-            </details>
-            {scheduledAt && <p className="text-sm text-pine">Scheduled for {scheduledAt.toLocaleString()} (local time) <button className="underline" onClick={() => setScheduledAt(null)}>Clear</button></p>}
-            <div className="mt-4 bg-[#f8f9f9] rounded-2xl flex flex-col border border-transparent focus-within:border-gray-200 focus-within:bg-white transition-colors min-h-[320px] relative p-2 sm:p-4">
-
-              <FormattingToolbar/>
-               <div
-                 ref={editor}
-                 onFocus={() => setTarget('message')}
-                 contentEditable
-                 onPaste={e => {
-                   e.preventDefault();
-                   const html = e.clipboardData.getData('text/html');
-                   if (html) document.execCommand('insertHTML', false, cleanMessage(html));
-                   else document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
-                 }}
-                 className="w-full max-w-full flex-1 bg-transparent outline-none text-[15px] text-gray-800 px-2 min-h-[150px] overflow-y-auto overflow-x-hidden break-words whitespace-pre-wrap focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_blockquote]:border-l-4 [&_blockquote]:border-gray-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-gray-500 [&_blockquote]:my-2 [&_pre]:bg-gray-100 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-sm [&_pre]:my-2 [&_a]:text-blue-600 [&_a]:underline [&_a]:cursor-pointer"
-                 role="textbox" aria-label="Message" aria-multiline="true"
-                 data-placeholder="Write your message…"
-                 onInput={e => setBody(e.currentTarget.innerHTML)}
-               />
-
-               {imagePreview && (
-                 <div className="mt-4 max-w-[200px] rounded-lg overflow-hidden border border-gray-200">
-                   <button onClick={() => {setImagePreview(null);}}>Remove image</button>
-                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                   <img src={imagePreview} alt="Attachment" className="w-full h-auto object-cover" />
-                 </div>
-               )}
-            </div>
-
-          </div>
-        </div>
-
-        {/* Date Picker Overlay */}
-        {showDatePicker && (
-          <div className="absolute top-32 sm:top-20 right-2 max-h-[65dvh] overflow-y-auto w-[min(320px,90%)] bg-white border shadow-xl rounded-xl z-20 flex flex-col">
-            <div className="p-4 py-3">
-              <h3 className="font-semibold text-gray-800 text-[15px]">Send Later</h3>
-            </div>
-
-            <div className="px-4 pb-4">
-              <input
-                aria-label="Delivery time" type="datetime-local" value={scheduledAt ? new Date(scheduledAt.getTime() - scheduledAt.getTimezoneOffset()*60000).toISOString().slice(0,16) : ''}
-                className="w-full text-sm text-gray-500 outline-none placeholder-gray-400 border-b pb-2 mb-4 cursor-pointer"
-                onChange={(e) => setScheduledAt(e.target.value ? new Date(e.target.value) : null)}
-              />
-
-              <div className="space-y-3.5">
-                <button
-                  onClick={() => {
-                    const d = new Date(); d.setDate(d.getDate() + 1); setScheduledAt(d);
-                  }}
-                  className="block text-[15px] font-medium text-gray-500 hover:text-gray-800 text-left w-full transition-colors"
-                >
-                  Tomorrow
-                </button>
-                <button
-                  onClick={() => {
-                    const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); setScheduledAt(d);
-                  }}
-                  className="block text-[15px] font-medium text-gray-500 hover:text-gray-800 text-left w-full transition-colors"
-                >
-                  Tomorrow, 10:00 AM
-                </button>
-                <button
-                  onClick={() => {
-                    const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0); setScheduledAt(d);
-                  }}
-                  className="block text-[15px] font-medium text-gray-500 hover:text-gray-800 text-left w-full transition-colors"
-                >
-                  Tomorrow, 11:00 AM
-                </button>
-                <button
-                  onClick={() => {
-                    const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(15, 0, 0, 0); setScheduledAt(d);
-                  }}
-                  className="block text-[15px] font-medium text-gray-500 hover:text-gray-800 text-left w-full transition-colors"
-                >
-                  Tomorrow, 3:00 PM
-                </button>
-              </div>
-            </div>
-
-            <div className="flex justify-end items-center space-x-4 p-4 py-3">
-              <button onClick={() => { setShowDatePicker(false); setScheduledAt(null); }} className="text-[14px] font-bold text-gray-700 hover:text-gray-900">Cancel</button>
-              <button
-                onClick={() => {
-                  if (!scheduledAt) setScheduledAt(new Date(Date.now() + 86400000));
-                  setShowDatePicker(false);
-                }}
-                className="text-[14px] font-semibold text-pine border-2 border-pine rounded-full px-6 py-1.5 hover:bg-pine hover:text-white transition-colors"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        )}
+  return <dialog ref={dialog} aria-label="Compose email" className="composer" onCancel={e=>{if(e.target===e.currentTarget){e.preventDefault();void close();}}}>
+    <header>
+      <div className="min-w-0">
+        <h2>New email</h2>
+        <p className="truncate muted text-xs">From {account}</p>
       </div>
-      {preview && <MessagePreview recipients={addresses} variables={variables} subject={subject} body={mergedBody()} close={()=>setPreview(false)}/>}
-    </dialog>
-  );
+      <span className="save-status" role="status">{unavailable?'Autosave unavailable':saved?.draft===current?saved.label:hasDraft?'Saving draft…':'Autosave on this device'}</span>
+      <button className="icon-btn" aria-label="Close composer" disabled={isScheduling||closing} onClick={()=>close()}><X size={20}/></button>
+    </header>
+    {error && <div role="alert" className="notice"><span className="flex-1">{error}</span>
+      <button className="icon-btn" aria-label="Dismiss error" onClick={()=>setError(null)}><X size={16}/></button>
+    </div>}
+    {scheduledAt && <p className="mobile-time">Scheduled for {scheduledAt.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</p>}
+    <div className="compose-scroll" inert={isScheduling||closing}>
+      <div className="writing">
+        <div className="address-line address-to">
+          <label htmlFor="recipients">To</label>
+          <div className="recipients">
+            {(expanded?to:to.slice(0,3)).map((email,idx)=><span key={email}>{email}
+              <button aria-label={'Remove '+email} onClick={()=>removeTag(idx)}><X size={14}/></button>
+            </span>)}
+            {to.length>3 && <button className="inline-link" onClick={()=>setExpanded(!expanded)}>{expanded?'Show fewer':'+'+(to.length-3)+' more'}</button>}
+            <input id="recipients" aria-label="Recipients" inputMode="email" placeholder={to.length?'Add another':'Email address'}
+              value={inputValue} onChange={e=>setInputValue(e.target.value)} onKeyDown={handleKeyDown}/>
+          </div>
+          <button className="text-btn" title="Import up to 1,000 addresses from a CSV (1 MB)" onClick={()=>fileInputRef.current?.click()}><Upload size={15}/>Import CSV</button>
+          <input type="file" accept=".csv" hidden ref={fileInputRef} onChange={handleFileUpload}/>
+        </div>
+        {csvCount!==null && <p className="muted text-xs pt-2" role="status">{csvCount} new recipients imported</p>}
+        <label className="address-line">Subject
+          <input ref={subjectInput} onFocus={()=>setTarget('subject')} aria-label="Subject" maxLength={500}
+            placeholder="Add a subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
+        </label>
+        <FormattingToolbar editor={editor}/>
+        <div ref={editor} className="message-editor" onFocus={()=>setTarget('message')} contentEditable
+          onPaste={e=>{
+            e.preventDefault();
+            const html=e.clipboardData.getData('text/html');
+            if(html)document.execCommand('insertHTML',false,cleanMessage(html));
+            else document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));
+          }}
+          role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write your message…"
+          onInput={e=>setBody(e.currentTarget.innerHTML)}/>
+        {imagePreview && <div className="attachment">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={imagePreview} alt="Inline attachment"/>
+          <button className="text-btn danger" onClick={()=>setImagePreview(null)}>Remove image</button>
+        </div>}
+        <div className="insert-fields">
+          <button className="text-btn" onClick={()=>imageInputRef.current?.click()} aria-label="Add inline image"><ImagePlus size={17}/>Image</button>
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden ref={imageInputRef} onChange={handleImageUpload}/>
+          <span>Insert into {target}</span>
+          {fields.map(field=><button key={field} onMouseDown={e=>e.preventDefault()} onClick={()=>insertField(field)}
+            className="merge-field">{'{{'+field+'}}'}</button>)}
+        </div>
+        {!unavailable && <TemplateMenu store={store} initial={templates} subject={subject} body={body}
+          apply={item=>{
+            const html=cleanMessage(item.body);
+            setSubject(item.subject);setBody(html);
+            if(editor.current)editor.current.innerHTML=html;
+          }}/>}
+      </div>
+      <section className="delivery">
+        <h3>Delivery</h3>
+        <div className="timing">
+          <button aria-pressed={!scheduledAt} onClick={()=>setScheduledAt(null)}>Now</button>
+          <button aria-pressed={!!scheduledAt} aria-label="Choose delivery time" onClick={()=>setShowDatePicker(true)}>
+            <Clock size={15}/>{scheduledAt?'Edit time':'Send later'}
+          </button>
+        </div>
+        {scheduledAt && <div className="scheduled-summary">
+          {scheduledAt.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}
+          <button className="inline-link ml-2" onClick={()=>setScheduledAt(null)}>Clear</button>
+        </div>}
+        <p className="muted text-xs">{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+        <label>Campaign name
+          <input className="field" placeholder="Use email subject" maxLength={100}
+            value={campaignName} onChange={e=>setCampaignName(e.target.value)}/>
+        </label>
+        <div className="pace">
+          <label>Spacing (sec)
+            <input className="field" type="number" min="0" aria-label="Spacing in seconds" placeholder="0"
+              value={delayBetween} onChange={e=>{if(Number(e.target.value)>=0)setDelayBetween(e.target.value);}}/>
+          </label>
+          <label>Hourly limit
+            <input className="field" type="number" min="0" aria-label="Hourly limit" placeholder="Default"
+              value={hourlyLimit} onChange={e=>{if(Number(e.target.value)>=0)setHourlyLimit(e.target.value);}}/>
+          </label>
+        </div>
+        <p className="text-xs muted mt-4">CSV limit of 1,000 recipients. <a className="inline-link whitespace-nowrap" href="/mailflow-contacts.csv" download>Sample CSV</a></p>
+        {process.env.NEXT_PUBLIC_ETHEREAL_DEMO==='true' && <p className="test-mode"><strong>Test mode</strong>Use sample data. Ethereal captures this email without delivering it.</p>}
+      </section>
+    </div>
+    <footer>
+      {hasDraft && <button className="text-btn danger" disabled={isScheduling||closing} aria-label="Discard draft" title="Discard draft" onClick={()=>close(true)}>
+        <Trash2 size={16}/><span>Discard draft</span>
+      </button>}
+      <button className="icon-btn quick-schedule ml-auto" title="Schedule delivery" aria-label="Schedule delivery" disabled={isScheduling||closing} onClick={()=>setShowDatePicker(true)}><Clock size={18}/></button>
+      <button className="btn preview-btn" disabled={!addresses.length||isScheduling||closing} onClick={()=>setPreview(true)}>Preview</button>
+      <button className="btn primary" onClick={handleSend} disabled={isScheduling||closing||showDatePicker}>
+        {isScheduling?'Queuing…':scheduledAt?'Schedule email':'Send now'}
+      </button>
+    </footer>
+    {showDatePicker && <DeliveryTime current={scheduledAt} close={()=>setShowDatePicker(false)} choose={date=>{setScheduledAt(date);setShowDatePicker(false);}}/>}
+    {preview && <MessagePreview recipients={addresses} variables={variables} subject={subject} body={mergedBody()} close={()=>setPreview(false)}/>}
+  </dialog>;
+}
+
+function DeliveryTime({current,choose,close}:{current:Date|null;choose:(time:Date)=>void;close:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [time,setTime]=useState<Date|null>(current);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    const element=dialog.current;
+    element?.showModal();
+    return ()=>element?.close();
+  },[]);
+  const update=(date:Date|null)=>{setTime(date);setError(false);};
+  return <dialog ref={dialog} aria-label="Choose delivery time" onCancel={close}>
+    <h2>Send later</h2>
+    <p className="muted mt-1">{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+    <input aria-label="Delivery time" className="field w-full my-5" type="datetime-local"
+      value={time?format(time,"yyyy-MM-dd'T'HH:mm"):''} onChange={e=>update(e.target.value?new Date(e.target.value):null)}/>
+    <div className="quick-times">
+      <button className="btn" onClick={()=>update(new Date(Date.now()+60000))}>In 1 minute</button>
+      <button className="btn" onClick={()=>update(new Date(Date.now()+3600000))}>In 1 hour</button>
+      {[null,10,11,15].map(hour=><button key={hour??'tomorrow'} className="btn" onClick={()=>{
+        const date=new Date();date.setDate(date.getDate()+1);
+        if(hour!==null)date.setHours(hour,0,0,0);
+        update(date);
+      }}>{hour===null?'Tomorrow':'Tomorrow, '+(hour===15?'3 PM':hour+' AM')}</button>)}
+    </div>
+    {error && <p className="notice mt-3" role="alert">Choose a future date and time.</p>}
+    <div className="dialog-actions">
+      <button className="btn" onClick={close}>Cancel</button>
+      <button className="btn primary" onClick={()=>time&&time.getTime()>Date.now()?choose(time):setError(true)}>Set time</button>
+    </div>
+  </dialog>;
 }

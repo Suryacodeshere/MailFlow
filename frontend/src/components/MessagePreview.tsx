@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import MessageFrame from './MessageFrame';
 import axios from 'axios';
 import { usedVariables, type Variables } from './composerStorage';
 
@@ -20,19 +21,18 @@ export default function MessagePreview({recipients,subject,body,variables,close}
       .catch(error=>{ if (!controller.signal.aborted) setResult({recipient,error:error.response?.data?.error || 'Preview unavailable.'}); });
     return () => controller.abort();
   },[recipient,subject,body,variables]);
-  return <dialog ref={dialog} aria-label="Message preview" onCancel={close} className="m-auto w-[min(92vw,660px)] rounded-2xl p-5 backdrop:bg-ink/50">
+  return <dialog ref={dialog} aria-label="Message preview" onCancel={close} className="w-[min(92vw,660px)]">
     <div className="mb-4 flex items-center justify-between gap-3">
       <h2 className="text-xl font-semibold">Preview</h2>
-      <button className="rounded-lg bg-pine px-3 py-2 text-sm text-white" onClick={close}>Back to editing</button>
+      <button className="btn" onClick={close}>Back to editing</button>
     </div>
-    <select className="mb-4 w-full rounded-lg border border-slate-200 p-3 text-sm" aria-label="Preview recipient" value={recipient} onChange={e=>select(e.target.value)}>
+    <select className="field mb-4 w-full" aria-label="Preview recipient" value={recipient} onChange={e=>select(e.target.value)}>
       {recipients.map(email=><option key={email}>{email}</option>)}
     </select>
     {result?.recipient !== recipient ? <p>Preparing preview…</p> : result.error ? <p role="alert" className="text-red-700">{result.error}</p> :
       <>
         <h3 className="break-words border-b border-slate-200 pb-3 font-semibold">{result.subject}</h3>
-        <iframe className="h-[48dvh] w-full" sandbox="" title="Personalized message" referrerPolicy="no-referrer"
-          srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'"><style>body{font:16px/1.6 system-ui;overflow-wrap:anywhere}img{max-width:100%}</style>${result.body}`}/>
+        <MessageFrame title="Personalized message" html={result.body||''} preview/>
       </>}
   </dialog>;
 }

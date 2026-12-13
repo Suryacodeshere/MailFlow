@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, Clock3, Mail, RefreshCw, Send, X } from 'lucide-react';
 import {pending, status, templates, type Session, type TestMail} from './demoModel';
-import Report from './Report';
+
 
 async function api(payload?:object,signal?:AbortSignal){
   const response=await fetch('/api/guest',{
@@ -26,6 +26,7 @@ export default function Demo(){
   const [subject,setSubject]=useState(templates[0].subject);
   const [body,setBody]=useState(templates[0].body);
   const [selected,select]=useState<string>();
+  const inbox=useRef<HTMLDivElement>(null);
   const dialog=useRef<HTMLDialogElement>(null);
   const request=useRef({key:'',id:''});
   const [slow,setSlow]=useState(false);
@@ -86,6 +87,7 @@ export default function Demo(){
     try {
       const data:Session=await api({action:'schedule',requestId:request.current.id,subject,body,delay});
       request.current.key='';
+      if(matchMedia('(max-width:720px)').matches)requestAnimationFrame(()=>inbox.current?.scrollIntoView({block:'nearest'}));
       setSession(data);setNow(data.serverTime);
     }catch(e){setError(message(e));}
     finally{setSaving(false);}
@@ -98,47 +100,46 @@ export default function Demo(){
   const disabled=!session||expired||!remaining||saving||loading||!subject.trim()||!body.trim();
   return <>
     <section className="guest-panel">
-      <div className="guest-head">
-        <h2>Test delivery</h2><span className="demo-pill">Guest session</span>
-        <small>{expired?'Session expired':session?remaining+' of 5 tests left':'Connecting…'}</small>
-      </div>
       <div className="guest-grid">
         <div className="compose-demo">
-          <label>Sample message
+          <h2>New message</h2>
+          <label>Template
             <select defaultValue="0" disabled={saving} onChange={e=>{
               const item=templates[Number(e.target.value)];
               setSubject(item.subject);setBody(item.body);
             }}>{templates.map((t,i)=><option value={i} key={t.subject}>{t.subject}</option>)}</select>
           </label>
           <label>Subject<input maxLength={100} value={subject} onChange={e=>setSubject(e.target.value)} disabled={saving}/></label>
-          <label>Message<textarea rows={4} maxLength={800} value={body} onChange={e=>setBody(e.target.value)} disabled={saving}/></label>
+          <label>Message<textarea rows={7} maxLength={800} value={body} onChange={e=>setBody(e.target.value)} disabled={saving}/></label>
           <div className="test-actions">
-            <button disabled={disabled} onClick={()=>schedule(30)}><Send size={15}/>Send in 30 sec</button>
-            <button disabled={disabled} onClick={()=>schedule(60)}><Clock3 size={15}/>Send in 1 min</button>
+            <button className="btn primary" disabled={disabled} onClick={()=>schedule(30)}><Send size={15}/>Send in 30 sec</button>
+            <button className="btn" disabled={disabled} onClick={()=>schedule(60)}><Clock3 size={15}/>Send in 1 min</button>
           </div>
         </div>
-        <div className="test-inbox">
-          <h3>My test emails</h3>
+        <div className="test-inbox" ref={inbox}>
+          <div className="guest-head"><h2>Test inbox</h2>
+            <small>{expired?'Expired':session?remaining+' of '+session.limit+' tests left':'Guest session'}</small>
+          </div>
           <div role="status" className="guest-status">
             {expired ? <>Your session has ended. <button onClick={retry}>Start a new demo</button></> :
               loading ? (slow?'Waking the free server. This can take about a minute.':'Connecting to the scheduler…') :
               saving ? 'Scheduling…' : error ? <>{error} <button onClick={retry}><RefreshCw size={13}/> Refresh</button></> :
               !remaining ? 'All five tests used. You can still view your messages.' :
+              active ? 'Scheduled. This inbox updates automatically.' :
               items[0]?.status==='SENT' ? 'Ethereal captured your message. Open it below.' : ''}
           </div>
-          {!expired && items.map(m=><button key={m.id} className="test-row" onClick={()=>inspect(m)}>
+          {!expired && items.map(m=><button key={m.id} className="test-row" data-status={m.status} onClick={()=>inspect(m)}>
             {m.status==='SENT'?<CheckCircle2 size={19}/>:<Mail size={19}/>}
             <span><strong>{m.subject}</strong><small>{status(m,now)}</small></span>
             <ArrowUpRight size={17}/>
           </button>)}
-          {!items.length && <div className="test-empty"><Mail size={29}/><p>Your scheduled emails will appear here.</p></div>}
+          {!items.length && !expired && <div className="test-empty"><Mail size={28}/><p>Follow your countdown here, then open the captured email.</p></div>}
           <p className="privacy">Use fictional details. MailFlow removes guest records after 30 minutes while the service is running. Ethereal may retain its own copy.</p>
         </div>
       </div>
     </section>
-    <section className="sample-panel" aria-label="Example campaign analytics"><Report/></section>
     <dialog ref={dialog} className="test-dialog" aria-label="Test email preview">
-      <button aria-label="Close preview" className="dismiss" onClick={()=>dialog.current?.close()}><X size={20}/></button>
+      <button aria-label="Close preview" className="dismiss icon-btn" onClick={()=>dialog.current?.close()}><X size={20}/></button>
       {preview && !expired ? <>
         <strong>{status(preview,now)}</strong>
         <h2>{preview.subject}</h2>

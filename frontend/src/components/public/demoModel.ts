@@ -5,11 +5,6 @@ export type TestMail = {
 };
 export type Session = {items:TestMail[];limit:number;expiresAt:number;serverTime:number};
 
-export const campaigns = [
-  {name:'Product launch',sent:652,scheduled:72,failed:4},
-  {name:'Weekly newsletter',sent:417,scheduled:40,failed:2},
-  {name:'Workshop reminders',sent:215,scheduled:16,failed:0},
-];
 export const templates = [
   {subject:'Welcome to MailFlow',body:'Hi there,\n\nThis message traveled through PostgreSQL, Redis and a BullMQ worker before reaching the test inbox.\n\nThanks for trying MailFlow!'},
   {subject:'A quick project update',body:'Hi team,\n\nThe new dashboard is ready for review. Let’s walk through the changes together on Friday.'},

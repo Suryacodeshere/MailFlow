@@ -10,7 +10,7 @@ Schedule individual emails and personalized campaigns. MailFlow stores the sched
 2. Choose a sample message, then select **Send in 30 sec** or **Send in 1 min**.
 3. Watch the countdown in **My test emails**. Open a message to read it and follow its status. Once sent, the Ethereal link opens the captured original when available.
 
-The hosted app uses **Ethereal** for both guest and signed-in tests. It captures messages without forwarding them to recipients. Use fictional data. The chart and example campaigns are labeled sample data. Each guest message goes through the actual queue and worker.
+The hosted app uses **Ethereal** for both guest and signed-in tests. It captures messages without forwarding them to recipients. Use fictional data. Each guest message goes through the actual queue and worker.
 
 The free backend can sleep between visits. A cold start can delay scheduling or delivery. The countdown shows when a job becomes eligible, and **Sent** means SMTP accepted it.
 
@@ -76,7 +76,10 @@ Open [localhost:3000](http://localhost:3000). To enable guest sends, set `ETHERE
 | `backend` | `npm test` | Compile and run offline checks |
 | `backend` | `node --test test/campaigns.integration.cjs test/guest.integration.cjs` | Campaigns, guest isolation, concurrent quotas, recovery and cleanup with a separate local `TEST_DATABASE_URL` |
 | `frontend` | `npm run lint && npm run build` | Lint, types and production build |
+| `frontend` | `npm run test:ui` | Playwright checks for desktop, tablet and phone layouts after a production build |
 | `frontend` | `node scripts/benchmark.mjs` | Local production server only, 60 requests per page with six concurrent clients |
+
+The browser suite starts a local server on port 3521 with isolated test fixtures. It uses Edge on Windows and Chromium on other systems. Install the latter with `npx playwright install chromium` if needed. Set `UI_CAPTURES=1` to save screenshots in `frontend/.next/captures`.
 
 Start the production frontend with `npm run start` before benchmarking. The benchmark targets `127.0.0.1` and uses `PORT` or 3000. It measures HTML responses, excludes browser rendering and never schedules mail.
 

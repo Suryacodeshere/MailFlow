@@ -4,6 +4,7 @@ import { useSession } from 'next-auth/react';
 import { type Draft,type Template,library } from './composerStorage';
 import { ask,notify } from './Feedback';
 import { compose } from './Sidebar';
+import {PageHeader,Empty} from './Workspace';
 import Skeleton from './Skeleton';
 
 export default function LibraryPage({templates=false}:{templates?:boolean}) {
@@ -26,7 +27,7 @@ export default function LibraryPage({templates=false}:{templates?:boolean}) {
     window.addEventListener('focus',read);
     return ()=>{active=false;window.removeEventListener('mail-refresh',read);window.removeEventListener('focus',read);};
   },[email]);
-  if(error)return <p role="alert">Browser storage is unavailable.</p>;
+  if(error)return <p className="notice" role="alert">Browser storage is unavailable.</p>;
   if(!email||!state||state.email!==email)return <Skeleton/>;
   const store=library(email);
   const {draft,items}=state;
@@ -46,22 +47,23 @@ export default function LibraryPage({templates=false}:{templates?:boolean}) {
       notify(item?'Template deleted.':'Draft discarded.');
     }catch{notify('Could not update local storage.',true);}
   }
-  return <section className="mx-auto max-w-5xl">
-    <h1 className="text-3xl font-semibold tracking-tight">{templates?'Templates':'Drafts'}</h1>
-    <p className="my-4 text-sm text-slate-600">{templates?'Reuse a saved subject and message. Save new templates in Compose.':'Your latest unsent message is saved on this device.'}</p>
-    {templates?items.map(item=><article key={item.name} className="mb-3 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm">
-      <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{item.name}</h2><p className="truncate text-slate-600">{item.subject}</p></div>
-      <button className="font-semibold text-pine" onClick={()=>change(item,true)}>Use template</button>
-      <button className="text-red-700" onClick={()=>change(item)}>Delete</button>
-    </article>):draft && <article className="rounded-2xl border border-slate-200 bg-white p-6">
-      <h2 className="break-words text-lg font-semibold">{draft.subject||'Untitled email'}</h2>
-      <p className="my-3 truncate text-sm text-slate-600">{[...draft.to,draft.inputValue].filter(Boolean).join(', ')||'No recipients yet'}</p>
-      <button className="mr-5 rounded-lg bg-pine px-4 py-2 text-sm text-white" onClick={compose}>Continue editing</button>
-      <button className="text-sm text-red-700" onClick={()=>change()}>Discard draft</button>
+  return <section className="page">
+    <PageHeader title={templates?'Templates':'Drafts'} count={templates?items.length:undefined}
+      description={templates?'Reuse subjects and messages saved in this browser.':'Your latest unsent message is saved on this device.'}/>
+    {templates?items.map(item=><article key={item.name} className="library-row">
+      <div><h2>{item.name}</h2><p>{item.subject}</p></div>
+      <button className="btn" onClick={()=>change(item,true)}>Use template</button>
+      <button className="text-btn danger" onClick={()=>change(item)}>Delete</button>
+    </article>):draft && <article className="library-row">
+      <div><h2>{draft.subject||'Untitled email'}</h2>
+        <p>{[...draft.to,draft.inputValue].filter(Boolean).join(', ')||'No recipients yet'}</p>
+      </div>
+      <button className="btn primary" onClick={compose}>Continue editing</button>
+      <button className="text-btn danger" onClick={()=>change()}>Discard draft</button>
     </article>}
-    {(templates?!items.length:!draft)&&<div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-      <p>{templates?'No templates saved':'No saved draft'}</p>
-      <button onClick={compose} className="mt-4 font-semibold text-pine">Compose an email</button>
-    </div>}
+    {(templates?!items.length:!draft)&&<Empty title={templates?'No templates yet':'No saved draft'}>
+      <p>{templates?'Open Templates in the composer to save a message for later.':'Start writing and your draft will appear here.'}</p>
+      <button onClick={compose} className="btn">Compose an email</button>
+    </Empty>}
   </section>;
 }

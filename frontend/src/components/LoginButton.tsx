@@ -1,18 +1,19 @@
 'use client';
 import { ArrowUpRight } from 'lucide-react';
 import { signIn } from 'next-auth/react';
+import { notify } from './Feedback';
 import { useState } from 'react';
 
-export default function LoginButton({compact=false}:{compact?:boolean}) {
+export default function LoginButton({compact=false,callbackUrl='/dashboard'}:{compact?:boolean;callbackUrl?:string}) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+
   return <>
     <button disabled={pending} onClick={async () => {
       setPending(true);
-      setError(false);
-      try { await signIn('google', { callbackUrl: '/dashboard' }); }
-      catch { setPending(false); setError(true); }
-    }} className={compact ? "sign-in" : "google-action"}>
+
+      try { await signIn('google', { callbackUrl }); }
+      catch { setPending(false); notify('Couldn’t start sign-in. Please try again.',true); }
+    }} className={compact ? "btn sign-in" : "btn google-action"}>
       {!compact && <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/>
         <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/>
         <path fill="#fbbc05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9Z"/>
@@ -20,6 +21,5 @@ export default function LoginButton({compact=false}:{compact?:boolean}) {
       </svg>}
       {pending ? 'Opening Google…' : compact ? <>Sign in <ArrowUpRight size={16}/></> : 'Continue with Google'}
     </button>
-    {error && <p role="alert">Couldn’t start sign-in. Please try again.</p>}
   </>;
 }

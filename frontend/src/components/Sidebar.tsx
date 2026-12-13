@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Archive, ChartColumn, Clock, FilePenLine, Files, LayoutDashboard, LogOut, PenLine, Search, Send } from 'lucide-react';
+import { Menu, Settings2, X, Archive, ChartColumn, Clock, FilePenLine, Files, LayoutDashboard, LogOut, PenLine, Search, Send } from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
+import Appearance from './Appearance';
 import Brand from './Brand';
 import { ask, notify } from './Feedback';
 
@@ -22,12 +23,6 @@ const links = [
 
 export function compose() { window.dispatchEvent(new Event('mail-compose')); }
 
-function appearance(theme:string){
-  const dark = theme==='dark'||(theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark?'dark':'light';
-  try {localStorage.setItem('mailflow-theme',theme);} catch {}
-}
-
 export default function Sidebar() {
   const {data}=useSession();
   const path=usePathname();
@@ -37,7 +32,13 @@ export default function Sidebar() {
   const [query,setQuery]=useState('');
   const [active,setActive]=useState(0);
   const palette=useRef<HTMLDialogElement>(null);
-  const theme=useRef<HTMLSelectElement>(null);
+  const drawer=useRef<HTMLDialogElement>(null);
+  const settings=useRef<HTMLDialogElement>(null);
+  const account=data?.user;
+  const name=account?.name||account?.email||'Account';
+  useEffect(()=>{
+    if(palette.current?.open)palette.current.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+  },[active]);
   const actions=[{label:'Compose',Icon:PenLine,run:compose},...links.map(link=>({...link,run:()=>router.push(link.path)}))]
     .filter(action=>action.label.toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -60,13 +61,6 @@ export default function Sidebar() {
         if(palette.current?.open) palette.current.close(); else show();
       }
     },{signal});
-    let initial='system';
-    try {initial=localStorage.getItem('mailflow-theme')||initial;}catch{}
-    if(theme.current) theme.current.value=initial;
-    appearance(initial);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{
-      if(theme.current?.value==='system') appearance('system');
-    },{signal});
     return ()=>controller.abort();
   },[]);
 
@@ -79,29 +73,50 @@ export default function Sidebar() {
       notify('Slack disconnected.');
     } catch { notify('Could not disconnect Slack.',true); }
   }
-  return <aside className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white p-4 md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:overflow-auto md:border-r md:p-5">
-    <Brand/>
-    <button onClick={compose} className="flex items-center justify-center gap-2 rounded-xl bg-pine px-4 py-3 text-sm font-semibold text-white hover:bg-ink md:mt-4">
-      <PenLine size={17}/>Compose
+
+  const navigation=<>
+    <button onClick={()=>{drawer.current?.close();show();}} className="jump" aria-label="Open commands">
+      <Search size={17}/>Jump to…<kbd>Ctrl K</kbd>
     </button>
-    <button onClick={show} aria-label="Open commands" className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-xs text-slate-600 hover:bg-mist">
-      <Search size={16}/><span className="hidden md:inline">Commands</span><kbd className="ml-auto hidden md:block">Ctrl K</kbd>
-    </button>
-    <nav className="grid w-full grid-cols-4 gap-1 text-[11px] sm:text-sm md:flex md:flex-col">
+    <nav aria-label="Workspace">
       {links.map(({path:href,label,Icon})=><Link key={href} href={href} aria-current={path===href?'page':undefined}
-        className="flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 font-medium text-slate-600 hover:bg-slate-50 aria-[current=page]:bg-mist aria-[current=page]:text-pine md:flex-row md:justify-start md:gap-3 md:p-3">
-        <Icon size={17}/>{label}</Link>)}
+        onClick={()=>drawer.current?.close()}>
+        <Icon size={18}/>{label}
+      </Link>)}
     </nav>
-    <div className="flex w-full flex-wrap items-center gap-3 text-xs md:mt-auto md:flex-col md:items-start md:gap-4 md:border-t md:border-slate-200 md:pt-4 md:text-sm">
-      <select aria-label="Theme" ref={theme} onChange={e=>appearance(e.target.value)} className="rounded-lg border border-slate-200 bg-white p-2">
-        <option value="system">System theme</option><option value="light">Light</option><option value="dark">Dark</option>
-      </select>
-      <span className="hidden max-w-full truncate md:block">{data?.user?.email}</span>
-      {connected !== undefined && (connected?<button className="text-pine" onClick={disconnect}>Disconnect Slack</button>:
-        <form action="/api/mail/slack/auth" method="get"><button className="text-pine">Connect Slack</button></form>)}
-      <button className="flex items-center gap-2 text-slate-600" onClick={()=>signOut({callbackUrl:'/'})}><LogOut size={16}/>Sign out</button>
-    </div>
-    <dialog ref={palette} aria-label="Commands" className="m-auto w-[min(92vw,480px)] rounded-2xl bg-white p-3 text-ink shadow-xl backdrop:bg-black/40"
+    <button className="account" aria-label="Account settings" onClick={()=>{drawer.current?.close();settings.current?.showModal();}}>
+      <span>{name[0].toUpperCase()}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span><Settings2 size={18}/>
+    </button>
+  </>;
+  return <>
+    <aside className="sidebar">
+      <button className="icon-btn mobile-nav" aria-label="Open navigation" onClick={()=>drawer.current?.showModal()}><Menu size={22}/></button>
+      <Link href="/dashboard" className="home-link"><Brand/></Link>
+      <button onClick={compose} className="btn primary compose-action"><PenLine size={17}/>Compose</button>
+      <div className="rail">{navigation}</div>
+    </aside>
+    <dialog className="drawer" ref={drawer} aria-label="Navigation">
+      <div className="flex items-center justify-between mb-5"><Brand/>
+        <button className="icon-btn" onClick={()=>drawer.current?.close()} aria-label="Close navigation"><X size={19}/></button>
+      </div>
+      <div className="rail">{navigation}</div>
+    </dialog>
+    <dialog ref={settings} aria-label="Account settings">
+      <div className="flex items-center justify-between mb-2">
+        <h2>Account settings</h2>
+        <button className="icon-btn" aria-label="Close settings" onClick={()=>settings.current?.close()}><X size={18}/></button>
+      </div>
+      <p className="muted break-all mb-5">{account?.email}</p>
+      <Appearance/>
+      {connected!==undefined && <div className="flex items-center justify-between gap-2 my-5">
+        <span>Rate limit alerts</span>
+        {connected?<button className="btn" onClick={()=>{settings.current?.close();void disconnect();}}>Disconnect Slack</button>:
+          <form action="/api/mail/slack/auth" method="get"><button className="btn">Connect Slack</button></form>}
+      </div>}
+      <div className="border-t border-slate-200 mt-5 pt-4"><button className="text-btn danger" onClick={()=>signOut({callbackUrl:'/'})}><LogOut size={16}/>Sign out</button></div>
+    </dialog>
+    <dialog ref={palette} aria-label="Commands" className="palette"
       onKeyDown={e=>{
         if (!actions.length) return;
         if(e.key==='ArrowDown'||e.key==='ArrowUp'){
@@ -110,11 +125,16 @@ export default function Sidebar() {
           e.preventDefault();palette.current?.close();actions[active]?.run();
         }
       }}>
-      <input type="search" aria-label="Find command" value={query} onChange={e=>{setQuery(e.target.value);setActive(0);}} placeholder="Find a page or action…" className="mb-2 w-full rounded-xl bg-slate-50 p-3"/>
-      {actions.map(({Icon,label,run},index)=><button key={label} onClick={()=>{palette.current?.close();run();}} className={'flex w-full items-center gap-3 rounded-lg p-3 text-sm hover:bg-mist '+(active===index?'bg-mist text-pine':'')}><Icon size={16}/>{label}</button>)}
-      {!actions.length && <p className="p-4 text-sm">No commands found.</p>}
-      <button className="w-full p-2 text-right text-xs text-slate-500" onClick={()=>palette.current?.close()}>Close · Esc</button>
+      <div className="flex gap-3 items-center border-b border-slate-200 p-3 mb-1"><Search size={18}/>
+        <input role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="command-results" aria-activedescendant={actions.length?'cmd-'+active:undefined} type="search" className="flex-1" aria-label="Find command" value={query} onChange={e=>{setQuery(e.target.value);setActive(0);}} placeholder="Find a page or action…"/>
+        <button className="text-btn muted" onClick={()=>palette.current?.close()} aria-label="Close commands">Esc</button>
+      </div>
+      <div role="listbox" id="command-results" aria-label="Commands">
+      {actions.map(({Icon,label,run},index)=><button role="option" aria-selected={active===index} id={'cmd-'+index} key={label} onClick={()=>{palette.current?.close();run();}}
+        aria-current={active===index} onMouseMove={()=>setActive(index)} className="jump"><Icon size={17}/>{label}</button>)}
+      </div>
+      {!actions.length && <p className="muted p-5">No commands found.</p>}
     </dialog>
     {open && <ComposeModal onClose={()=>{setOpen(false);window.dispatchEvent(new Event('mail-refresh'));}} onSent={warning=>notify(warning||'Email queued for delivery.',!!warning)}/>}
-  </aside>;
+  </>;
 }

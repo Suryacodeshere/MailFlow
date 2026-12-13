@@ -34,28 +34,28 @@ export default function Reschedule({kind,id,current,changed}: Props) {
     finally { setBusy(false); }
   }
   return <>
-    <button className="flex items-center gap-1 p-2 text-sm text-pine" onClick={()=>{
+    <button className="text-btn" onClick={()=>{
       setError('');
       setNotice('');
       setTime(current ? format(new Date(current),"yyyy-MM-dd'T'HH:mm") : '');
       dialog.current?.showModal();
     }}><CalendarClock size={16}/>Reschedule</button>
     {notice && <span className="text-xs text-pine" role="status">{notice}</span>}
-    <dialog className="m-auto w-[min(92vw,420px)] rounded-2xl p-6 text-ink backdrop:bg-ink/50" aria-label="Reschedule delivery"
+    <dialog className="time-dialog" aria-label="Reschedule delivery"
       ref={dialog} onCancel={e=>{if (busy) e.preventDefault();}}>
       <h2 className="text-xl font-semibold">Reschedule {campaign ? 'campaign' : 'email'}</h2>
       <p className="my-3 text-sm text-slate-600">{campaign
         ? 'Move all pending messages together, keeping their relative spacing. Paused messages stay paused.'
         : 'Change the time for this recipient only. Paused messages stay paused.'}</p>
       <label className="block text-sm font-medium">{campaign ? 'First pending delivery' : 'New delivery time'}
-        <input className="my-2 block min-w-0 w-full rounded-xl border border-slate-300 p-3" type="datetime-local"
+        <input className="field my-2 w-full" type="datetime-local"
           value={time} onChange={e=>setTime(e.target.value)}/>
       </label>
       <p className="text-xs text-slate-600">{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
       {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-      <div className="mt-5 flex justify-end gap-4 text-sm">
-        <button disabled={busy} onClick={()=>dialog.current?.close()}>Cancel</button>
-        <button className="rounded-xl bg-pine px-4 py-3 text-white" disabled={busy || !time} onClick={submit}>Save time</button>
+      <div className="dialog-actions">
+        <button className="btn" disabled={busy} onClick={()=>dialog.current?.close()}>Cancel</button>
+        <button className="btn primary" disabled={busy || !time} onClick={submit}>{busy?'Saving…':'Save time'}</button>
       </div>
     </dialog>
   </>;

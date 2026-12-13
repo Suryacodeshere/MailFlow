@@ -3,7 +3,7 @@ import { repository } from '@/app/site';
 
 export default function Architecture(){
   return <section className="story architecture" id="architecture">
-    <span className="kicker">Architecture</span>
+    <span className="eyebrow">Architecture</span>
     <h2>How a message <em>travels.</em></h2>
     <p className="stack">TypeScript · Next.js · Node.js · Express · Prisma · PostgreSQL · Redis · BullMQ</p>
     <figure>

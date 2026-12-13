@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { getServerSession } from 'next-auth/next';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, FileSpreadsheet, CalendarClock, ChartNoAxesCombined } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { description, site } from './site';
 import { PublicHeader, PublicFooter } from '@/components/public/Shell';
 import LoginButton from '@/components/LoginButton';
-import Report from '@/components/public/Report';
+import Image from 'next/image';
 import Architecture from '@/components/public/Architecture';
 
 export const metadata: Metadata = {
@@ -17,9 +17,9 @@ export const metadata: Metadata = {
 };
 
 const steps = [
-  {Icon: FileSpreadsheet, title:'Write once', text:'Start with a single address or import a CSV. Preview each recipient’s name and details before you schedule.'},
-  {Icon: CalendarClock, title:'Set the pace', text:'Choose a start time, space messages apart, and set an hourly limit. Pause or reschedule pending deliveries.'},
-  {Icon: ChartNoAxesCombined, title:'Track each message', text:'Follow a campaign from the queue to SMTP acceptance. See failures and uncertain results separately.'},
+  ['Write once', 'Add one address or import a CSV. Preview the message with each recipient’s details filled in.'],
+  ['Set the pace', 'Pick a start time, space emails apart and set an hourly limit. Pause or reschedule at any point.'],
+  ['Track each send', 'See which emails are waiting, which the mail server accepted and which need your attention.'],
 ];
 
 export default async function Home() {
@@ -30,34 +30,24 @@ export default async function Home() {
       applicationCategory:'BusinessApplication',operatingSystem:'Web browser',description,
     }).replace(/</g,'\\u003c')}}/>
     <PublicHeader/>
-    <main>
-      <div className="hero">
-        <svg className="flight" viewBox="0 0 490 255" aria-hidden="true">
-          <path d="M-8 183C61 165 159 253 203 185C244 118 149 114 166 169S281 198 322 107" fill="none" stroke="#448a76" strokeWidth="2" strokeDasharray="6 9" strokeLinecap="round"/>
-          <g transform="translate(269 69) rotate(-9)" strokeLinejoin="round">
-            <path fill="#086854" d="M0 0L181 -27 91 93 64 38Z"/>
-            <path fill="#43b797" d="M0 0L181 -27 64 38Z"/>
-            <path fill="#054b43" d="M64 38L181 -27 54 86Z"/>
-            <path fill="#0f7867" d="M54 86L102 67 81 48Z"/>
-            <path fill="#14957b" d="M81 48L181 -27 122 103Z"/>
-            <path d="M64 38L181 -27 81 48 54 86Z" fill="#f2fff6"/>
-            <path fill="#92d8bf" d="M54 86L81 48 87 56Z"/>
-          </g>
-        </svg>
-        <h1>Write now.<br/>Send <em>on time.</em></h1>
-        <p>Schedule emails, personalize campaigns, and track<br className="wide-break"/> every delivery from one simple workspace.</p>
-        <div className="hero-actions">
-          <Link href="/demo" className="solid-action">Try live demo <ArrowRight size={19}/></Link>
-          <LoginButton/>
+    <main id="main">
+      <section className="hero">
+        <div className="hero-copy">
+          <h1>Write now.<br/>Send <em>on time.</em></h1>
+          <p>Schedule personalized emails, set the pace of your campaigns and follow every send from one workspace.</p>
+          <div className="hero-actions">
+            <Link href="/demo" className="btn primary">Try live demo <ArrowRight size={18}/></Link>
+            <LoginButton/>
+          </div>
+          <small>Try the demo in 30 seconds. No sign-in needed.</small>
         </div>
-      </div>
-      <section className="demo-frame" aria-label="Example campaign analytics"><Report/></section>
+        <Image className="dispatch" src="/dispatch.svg" width={640} height={562} alt="" loading="eager" unoptimized/>
+      </section>
       <section className="story" id="how-it-works">
-        <span className="kicker">How it works</span>
-        <h2>From draft to <em>delivery.</em></h2>
-        <div className="steps">{steps.map(({Icon,title,text})=><article key={title}>
-          <Icon size={28} strokeWidth={1.65}/><h3>{title}</h3><p>{text}</p>
-        </article>)}</div>
+        <h2 className="eyebrow">How it works</h2>
+        <ol className="steps">{steps.map(([title,text],i)=><li key={title}>
+          <span aria-hidden="true">0{i+1}</span><div><h3>{title}</h3><p>{text}</p></div>
+        </li>)}</ol>
         <p className="sandbox-note">This hosted workspace uses Ethereal. Use sample data only. Messages stay in the test inbox.</p>
       </section>
       <Architecture/>

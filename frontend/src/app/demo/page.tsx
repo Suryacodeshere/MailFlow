@@ -16,10 +16,10 @@ export const metadata: Metadata = {
 export default function DemoPage(){
   return <div className="public-site demo-site">
     <PublicHeader/>
-    <main>
+    <main id="main">
       <div className="intro">
-        <h1>Try <em>MailFlow.</em></h1>
-        <p>Schedule a real test in 30 or 60 seconds. Ethereal captures it safely, so no one receives email.</p>
+        <h1>Send a <em>test email.</em></h1>
+        <p>Edit a sample message and choose a delay. Ethereal captures the email in a test inbox.</p>
       </div>
       <Demo/>
     </main>

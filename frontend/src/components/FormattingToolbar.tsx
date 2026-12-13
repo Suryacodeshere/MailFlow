@@ -1,65 +1,77 @@
-import { memo, useState } from 'react';
-import { AlignLeft, AlignCenter, AlignRight, ListOrdered, List, IndentDecrease, IndentIncrease, Type, ChevronDown, Undo, Redo, Quote, FileCode, Link } from 'lucide-react';
+import {memo,useRef,useState,type RefObject} from 'react';
+import {AlignLeft,AlignCenter,AlignRight,ListOrdered,List,IndentDecrease,IndentIncrease,Bold,Italic,Underline,Undo,Redo,Quote,FileCode,Link} from 'lucide-react';
 
-export default memo(function FormattingToolbar() {
-  const [alignIndex, setAlignIndex] = useState(0);
-  const [headingIndex, setHeadingIndex] = useState(0);
-  return (
-  <div className="bg-white rounded-xl shadow-sm border border-gray-100 flex flex-wrap items-center gap-2 sm:gap-3 text-gray-600 p-2.5 sm:px-6 mb-4 w-full">
-    <button aria-label="Undo" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('undo'); }} className="hover:text-gray-600"><Undo size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Redo" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('redo'); }} className="hover:text-gray-600"><Redo size={18} strokeWidth={1.5} /></button>
+const tools=[
+  ['Bold',Bold,'bold'],['Italic',Italic,'italic'],['Underline',Underline,'underline'],
+  ['Numbered list',ListOrdered,'insertOrderedList'],['Bulleted list',List,'insertUnorderedList'],
+  ['Decrease indent',IndentDecrease,'outdent'],['Increase indent',IndentIncrease,'indent'],
+  ['Quote',Quote,'formatBlock','BLOCKQUOTE'],['Code block',FileCode,'formatBlock','PRE'],
+  ['Undo',Undo,'undo'],['Redo',Redo,'redo'],
+] as const;
 
-    <div className="w-px h-5 bg-gray-200 mx-1"></div>
+export default memo(function FormattingToolbar({editor}:{editor:RefObject<HTMLDivElement|null>}){
+  const [alignment,setAlignment]=useState(0);
+  const [heading,setHeading]=useState(0);
+  const [error,setError]=useState('');
+  const dialog=useRef<HTMLDialogElement>(null);
+  const range=useRef<Range|null>(null);
+  const Align=[AlignLeft,AlignCenter,AlignRight][alignment];
 
-    <button aria-label="Paragraph style" onMouseDown={e => e.preventDefault()} onClick={(e) => {
-      e.preventDefault();
-      const next = (headingIndex + 1) % 3;
-      setHeadingIndex(next);
-      document.execCommand('formatBlock', false, ['P', 'H1', 'H2'][next]);
-    }} className="flex items-center hover:text-gray-600 space-x-1">
-       <Type size={18} strokeWidth={1.5} />
-       <span className="text-xs font-bold w-4">{['P', 'H1', 'H2'][headingIndex]}</span>
-       <ChevronDown size={14} />
-    </button>
+  function apply(command:string,value?:string){
+    editor.current?.focus();
+    document.execCommand(command,false,value);
+  }
+  function link(){
+    const selection=window.getSelection();
+    const selected=selection?.rangeCount?selection.getRangeAt(0):null;
+    if(!selected || !editor.current?.contains(selected.commonAncestorContainer) || !selected.toString().trim()){
+      setError('Select the message text you want to link.');
+      return;
+    }
+    setError('');
+    range.current=selected.cloneRange();
+    dialog.current?.showModal();
+  }
 
-    <div className="w-px h-5 bg-gray-200 mx-1"></div>
-
-    <button aria-label="Bold" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('bold'); }} className="hover:text-gray-800 text-[15px] font-bold font-serif text-gray-600">B</button>
-    <button aria-label="Italic" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('italic'); }} className="hover:text-gray-800 text-[15px] italic font-serif text-gray-600">I</button>
-    <button aria-label="Underline" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('underline'); }} className="hover:text-gray-800 text-[15px] underline font-serif text-gray-600">U</button>
-
-    <div className="w-px h-5 bg-gray-200 mx-1"></div>
-
-    <button aria-label="Alignment" onMouseDown={e => e.preventDefault()} onClick={(e) => {
-      e.preventDefault();
-      const next = (alignIndex + 1) % 3;
-      setAlignIndex(next);
-      document.execCommand(['justifyLeft', 'justifyCenter', 'justifyRight'][next]);
-    }} className="flex items-center hover:text-gray-600 space-x-1">
-       {alignIndex === 0 && <AlignLeft size={18} strokeWidth={1.5} />}
-       {alignIndex === 1 && <AlignCenter size={18} strokeWidth={1.5} />}
-       {alignIndex === 2 && <AlignRight size={18} strokeWidth={1.5} />}
-       <ChevronDown size={14} />
-    </button>
-
-    <div className="w-px h-5 bg-gray-200 mx-1"></div>
-
-    <button aria-label="Numbered list" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('insertOrderedList'); }} className="hover:text-gray-600"><ListOrdered size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Bulleted list" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('insertUnorderedList'); }} className="hover:text-gray-600"><List size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Decrease indent" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('outdent'); }} className="hover:text-gray-600"><IndentDecrease size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Increase indent" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('indent'); }} className="hover:text-gray-600"><IndentIncrease size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Quote" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('formatBlock', false, 'BLOCKQUOTE'); }} className="hover:text-gray-600"><Quote size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Code block" onMouseDown={e => e.preventDefault()} onClick={(e) => { e.preventDefault(); document.execCommand('formatBlock', false, 'PRE'); }} className="hover:text-gray-600"><FileCode size={18} strokeWidth={1.5} /></button>
-    <button aria-label="Add link" onMouseDown={e => e.preventDefault()} onClick={(e) => {
-      e.preventDefault();
-      const selection = window.getSelection();
-      if (!selection || selection.toString().trim().length === 0) {
-        alert("Please highlight the text you want to link first.");
-        return;
-      }
-      const url = prompt('Enter link URL:', 'https://');
-      if (url && /^https?:\/\//i.test(url)) document.execCommand('createLink', false, url);
-    }} className="hover:text-gray-600"><Link size={18} strokeWidth={1.5} /></button>
-  </div>
-  );
+  return <>
+    <div className="format-tools" role="group" aria-label="Formatting" onMouseDown={e=>e.preventDefault()}>
+      <button title="Cycle paragraph style" aria-label="Paragraph style" onClick={()=>{
+        const next=(heading+1)%3;
+        setHeading(next);
+        apply('formatBlock',['P','H1','H2'][next]);
+      }}>{['P','H1','H2'][heading]}</button>
+      {tools.map(([label,Icon,command,value])=><button key={label} title={label} aria-label={label}
+        onClick={()=>apply(command,value)}><Icon size={16}/></button>)}
+      <button title="Cycle alignment" aria-label="Alignment" onClick={()=>{
+        const next=(alignment+1)%3;
+        setAlignment(next);
+        apply(['justifyLeft','justifyCenter','justifyRight'][next]);
+      }}><Align size={16}/></button>
+      <button title="Add link" aria-label="Add link" onClick={link}><Link size={16}/></button>
+    </div>
+    {error && <p role="alert" className="notice">{error}<button className="text-btn" onClick={()=>setError('')}>Dismiss</button></p>}
+    <dialog ref={dialog} aria-label="Add link">
+      <form onSubmit={e=>{
+        e.preventDefault();
+        const url=String(new FormData(e.currentTarget).get('url'));
+        dialog.current?.close();
+        editor.current?.focus();
+        const selection=window.getSelection();
+        if(selection && range.current){
+          selection.removeAllRanges();
+          selection.addRange(range.current);
+          apply('createLink',url);
+        }
+        e.currentTarget.reset();
+      }}>
+        <h2>Add link</h2>
+        <label className="block mt-4">Web address
+          <input name="url" className="field w-full mt-2" type="url" required pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" placeholder="https://"/>
+        </label>
+        <div className="dialog-actions"><button type="button" className="btn" onClick={()=>dialog.current?.close()}>Cancel</button>
+          <button className="btn primary">Add link</button>
+        </div>
+      </form>
+    </dialog>
+  </>;
 });
